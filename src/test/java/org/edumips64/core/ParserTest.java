@@ -329,20 +329,20 @@ public class ParserTest extends BaseParsingTest {
   /** Tests for #175 */
   @Test()
   public void LargeValuesTest() throws Exception {
-    parseCode("LW r1, 32768(r0)");
-    parseCode("LW r1, -32767(r0)");
-    parseCode("SW r1, 32768(r0)");
-    parseCode("SW r1, -32767(r0)");
+    parseCode("LW r1, 32767(r0)");
+    parseCode("LW r1, -32768(r0)");
+    parseCode("SW r1, 32767(r0)");
+    parseCode("SW r1, -32768(r0)");
   }
 
   @Test(expected = ParserMultiException.class)
   public void OffsetTooLargePositiveTest() throws Exception {
-    parseCode("LW r1, 32769(r0)");
+    parseCode("LW r1, 32768(r0)");
   }
 
   @Test(expected = ParserMultiException.class)
   public void OffsetTooLargeNegativeTest() throws Exception {
-    parseCode("LW r1, -32768(r0)");
+    parseCode("LW r1, -32769(r0)");
   }
 
   /** Regression tests for #1048 */

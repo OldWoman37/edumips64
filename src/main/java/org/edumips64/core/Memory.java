@@ -40,8 +40,8 @@ public class Memory {
   public static final int DATALIMIT = 80000; // 640 kB data memory.
 
   /** Instruction offset limits in bytes */
-  public static final int MAX_OFFSET_BYTES = 32768;  // 2^15
-  public static final int MIN_OFFSET_BYTES = -32767; // -(2^15) + 1
+  public static final int MAX_OFFSET_BYTES = 32767;  // 2^15 - 1
+  public static final int MIN_OFFSET_BYTES = -32768; // -(2^15)
 
   // Data structures for the data and code memory. In both maps, the key is represented by the index of the element.
   // The index is derived by taking the address of the given element and dividing it by its width (8 for the memory,

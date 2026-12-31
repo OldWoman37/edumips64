@@ -28,6 +28,9 @@
   Previously, decimal immediates in `32768`–`65535` (e.g. the mask `65280` /
   `0xFF00`) were wrongly rejected with an `IMMEDIATE_TOO_LARGE` error.
   (Issue #1822)
+- Load/store offsets now use the correct signed 16-bit range, `-32768` to
+  `32767`. Previously `-32768` was wrongly rejected and `32768` was wrongly
+  accepted.
 - Web UI Cache Configuration panel no longer loses focus after each keystroke,
   making input fields much easier to edit. (@davidepatti, PR #1804)
 
