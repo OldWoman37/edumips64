@@ -56,6 +56,23 @@ public class CacheSettingsTest {
   }
 
   @Test
+  public void dataAddressesDoNotDependOnTheCode() throws Exception {
+    config.putBoolean(ConfigKey.L1_ENABLED, true);
+    for (int instructions = 0; instructions < 8; instructions++) {
+      cachesim.reset();
+      cachesim.setConfig(config);
+      cachesim.setDataOffset(instructions * 4);
+      run();
+      assertEquals(CacheStats.of(16, 8, 16, 0), cachesim.getL1DataCache().getStats());
+    }
+
+    // In the trace, the data is still after the code.
+    StringWriter trace = new StringWriter();
+    cachesim.writeTraceData(trace);
+    assertEquals("r 0000000000000020 8", trace.toString().split("\n")[1]);
+  }
+
+  @Test
   public void invalidSettingsAreIgnored() {
     config.putBoolean(ConfigKey.L1_ENABLED, true);
     config.putInt(ConfigKey.L1D_BLOCK_SIZE, 0);

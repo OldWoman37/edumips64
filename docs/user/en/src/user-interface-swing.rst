@@ -263,7 +263,7 @@ size / (block size x associativity), must be powers of two. Changing these
 settings resets the simulation.
 
 The cache simulator only counts hits and misses: it never changes the number of
-cycles.
+cycles. The L1 data cache uses the addresses shown in the Data frame.
 
 Note that the UI scaling with font size is far from perfect, but it should be
 enough to make the simulator usable with high-resolution displays (e.g., 4k).

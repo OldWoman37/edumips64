@@ -42,6 +42,8 @@
 - `#include` directives inside comments are now ignored.
 - The settings in the Cache tab are now used by the simulator, and they are
   checked. They used to be ignored. The default block size is now 16 bytes.
+- The L1 data cache now uses the actual data addresses. They used to be shifted
+  by the length of the code, so the misses could change with it.
 - The settings dialog no longer loses a number typed right before pressing OK.
 - The error dialog now shows the word "warnings" in English.
 - Web UI Cache Configuration panel no longer loses focus after each keystroke,

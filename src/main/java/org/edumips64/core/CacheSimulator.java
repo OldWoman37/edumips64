@@ -55,11 +55,16 @@ public class CacheSimulator {
         return enabled;
     }
 
-    /** Adds an entry to the trace data, and simulates the access if the caches are enabled. */
-    private void addEntry(CacheMemory cache, String entry) {
-        dineroData.add(entry);
+    /** Adds an access to the trace data, and simulates it if the caches are enabled.
+     *
+     *  The trace uses a single address space, with the data after the code. The
+     *  L1 caches are separate, so they use the actual address: this way, the
+     *  results do not depend on the length of the program.
+     */
+    private void addAccess(CacheMemory cache, String type, String address, String traceAddress, int nByte) {
+        dineroData.add(type + " " + traceAddress + " " + nByte);
         if (enabled) {
-            processDineroTraceEntry(cache, entry);
+            processDineroTraceEntry(cache, type + " " + address + " " + nByte);
         }
     }
 
@@ -137,16 +142,14 @@ public class CacheSimulator {
      * @param address address of the read Instruction
      */
     public void IF(String address) {
-        String entry = "i " + address + " 4";
-        addEntry(L1InstructionCache, entry);
+        addAccess(L1InstructionCache, "i", address, address, 4);
     }
 
     public void Load(String address, int nByte) {
         try {
             long addr = Long.parseLong(Converter.hexToLong("0x" + address));
             addr += offset;
-            String entry = "r " + Converter.binToHex(Converter.intToBin(64, addr)) + " " + nByte;
-            addEntry(L1DataCache, entry);
+            addAccess(L1DataCache, "r", address, Converter.binToHex(Converter.intToBin(64, addr)), nByte);
         } catch (IrregularStringOfHexException | IrregularStringOfBitsException ex) {
             ex.printStackTrace();
         }
@@ -156,8 +159,7 @@ public class CacheSimulator {
         try {
             long addr = Long.parseLong(Converter.hexToLong("0x" + address));
             addr += offset;
-            String entry = "w " + Converter.binToHex(Converter.intToBin(64, addr)) + " " + nByte;
-            addEntry(L1DataCache, entry);
+            addAccess(L1DataCache, "w", address, Converter.binToHex(Converter.intToBin(64, addr)), nByte);
         } catch (IrregularStringOfHexException | IrregularStringOfBitsException ex) {
             ex.printStackTrace();
         }
