@@ -32,12 +32,10 @@ public class LocalFileUtils extends FileUtils {
       String line;
 
       while ((line = r.readLine()) != null) {
-        String tmp = cleanFormat(line);
-
-        if (tmp != null) {
-          contents.append(tmp);
-          contents.append('\n');
-        }
+        // Keep every line as it is: dropping lines would make the parser report
+        // wrong row numbers, and changing spaces would corrupt string literals.
+        contents.append(line);
+        contents.append('\n');
       }
     } catch (IOException e) {
       throw new ReadException(e);

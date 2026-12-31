@@ -31,31 +31,4 @@ public abstract class FileUtils {
   public boolean supportsFileSystem() {
     return true;
   }
-
-  /** Clean multiple tab or spaces in a bad format String //and converts  this String to upper case
-   *  @param s the bad format String
-   *  @return the cleaned String
-   *  TODO(andrea): remove code duplication with Parser.java
-   */
-  String cleanFormat(String s) {
-    if (s.length() > 0 && s.charAt(0) != ';' &&  s.charAt(0) != '\n') {
-      //String[] nocomment=s.split(";");
-      //s=nocomment[0];//.toUpperCase();
-      s = s.trim();
-      s = s.replace("\t", " ");
-
-      while (s.contains("  ")) {
-        s = s.replace("  ", " ");
-      }
-
-      s = s.replace(", ", ",");
-      s = s.replace(" ,", ",");
-
-      if (s.length() > 0) {
-        return s;
-      }
-    }
-
-    return null;
-  }
 }

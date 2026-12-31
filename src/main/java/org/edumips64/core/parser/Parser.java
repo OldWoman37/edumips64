@@ -162,11 +162,34 @@ public class Parser {
     return fileUtils.ReadFile(filename);
   }
 
+  /** Finds the next #include directive that is not inside a comment.
+   *  @param code the source code
+   *  @param from the index to start searching from
+   *  @return the index of the directive, or -1 if there are no more directives
+   */
+  private static int findInclude(String code, int from) {
+    final String directive = "#include";
+    int i = code.indexOf(directive, from);
+
+    while (i != -1) {
+      int next = i + directive.length();
+      boolean isDirective = next < code.length() && (code.charAt(next) == ' ' || code.charAt(next) == '\t');
+      String before = code.substring(code.lastIndexOf('\n', i) + 1, i);
+
+      if (isDirective && before.indexOf(';') == -1 && before.indexOf('#') == -1) {
+        return i;
+      }
+      i = code.indexOf(directive, i + 1);
+    }
+
+    return -1;
+  }
+
   private void checkLoop(String data, Stack<String> included) throws ParserMultiException, ReadException {
     int i = 0;
 
     do {
-      i = data.indexOf("#include ", i);
+      i = findInclude(data, i);
 
       if (i != -1) {
         int end = data.indexOf("\n", i);
@@ -215,7 +238,7 @@ public class Parser {
 
     // include
     do {
-      i = filetmp.indexOf("#include ", i);
+      i = findInclude(filetmp, i);
 
       if (i != -1) {
         int end = filetmp.indexOf("\n", i);
@@ -341,7 +364,7 @@ public class Parser {
                 tmpMem.setComment(comment[1]);
               }
 
-              tmpMem.setCode(comment[0]);
+              tmpMem.setCode(replaceTab(comment[0]).trim());
 
               if (instr.compareToIgnoreCase(".ASCII") == 0 || instr.compareToIgnoreCase(".ASCIIZ") == 0) {
                 logger.info(".ascii(z): parameters = " + parameters);
@@ -877,10 +900,7 @@ public class Parser {
 
               logger.info("row: " + line);
               String comment[] = line.split(";", 2);
-              tmpInst.setFullName(replaceTab(comment[0].substring(column)));
-              tmpInst.setFullName(replaceTab(comment[0].substring(column)));
-              tmpInst.setFullName(replaceTab(comment[0].substring(column)));
-              tmpInst.setFullName(replaceTab(comment[0].substring(column)));
+              tmpInst.setFullName(comment[0].substring(column).replaceAll("\\s+", " ").trim());
 
               if (comment.length == 2) {
                 tmpInst.setComment(comment[1]);

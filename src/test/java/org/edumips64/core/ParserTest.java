@@ -5,11 +5,21 @@ import org.edumips64.core.is.Instruction;
 import org.edumips64.core.is.InstructionInterface;
 import org.edumips64.core.is.ParsedInstructionMetadata;
 import org.edumips64.core.parser.ParserMultiException;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 public class ParserTest extends BaseParsingTest {
+  @Rule
+  public TemporaryFolder tempFolder = new TemporaryFolder();
+
   @Test
   public void EscapeSequencesTest() throws Exception {
     // Java has no raw srings, so all special characters need to be escaped twice.
@@ -709,5 +719,43 @@ public class ParserTest extends BaseParsingTest {
   public void hashAfterSemicolonTest() throws Exception {
     parseCode("add r1, r2, r3 ; one # two");
     assertEquals(" one # two", memory.getInstruction(0).getComment());
+  }
+
+  /** Tests for programs loaded from files. */
+  private File writeFile(String name, String contents) throws Exception {
+    File file = new File(tempFolder.getRoot(), name);
+    Files.write(file.toPath(), contents.getBytes(StandardCharsets.ISO_8859_1));
+    return file;
+  }
+
+  @Test
+  public void fileErrorRowTest() throws Exception {
+    File file = writeFile("rows.s", "; one\n\n; three\n\n  \n.code\n\tfoo r1\nsyscall 0\n");
+    try {
+      parser.parse(file.getAbsolutePath());
+      fail("Expected a parsing error");
+    } catch (ParserMultiException e) {
+      assertEquals("7", e.getExceptionList().get(0).getStringArray()[0]);
+    }
+  }
+
+  @Test
+  public void fileStringSpacesTest() throws Exception {
+    String expected = "Hi,  x , y";
+    parser.parse(writeFile("str.s", ".data\n s:\t.asciiz  \"" + expected + "\"\n.code\nsyscall 0\n").getAbsolutePath());
+    StringBuilder actual = new StringBuilder();
+    for (int i = 0; i < expected.length(); i++) {
+      actual.append((char) memory.getCellByIndex(i / 8).readByte(i % 8));
+    }
+    assertEquals(expected, actual.toString());
+  }
+
+  @Test
+  public void fileIncludeTest() throws Exception {
+    writeFile("inc.s", "daddi r1, r0, 5\n");
+    parser.parse(writeFile("main.s", "; #include missing1.s\n# see #include missing2.s\n.code\n"
+        + "\t#include\tinc.s # real\nsyscall 0\n").getAbsolutePath());
+    assertEquals("daddi r1, r0, 5", memory.getInstruction(0).getFullName());
+    assertEquals("syscall 0", memory.getInstruction(4).getFullName());
   }
 }

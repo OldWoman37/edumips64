@@ -33,6 +33,11 @@
 - Load/store offsets now use the correct signed 16-bit range, `-32768` to
   `32767`. Previously `-32768` was wrongly rejected and `32768` was wrongly
   accepted.
+- Row numbers in the errors of files loaded from disk now match the source file.
+  Blank lines and lines starting with `;` used to be skipped.
+- Spaces inside string literals are now preserved when loading files from disk.
+- `#include` directives inside comments are now ignored.
+- The error dialog now shows the word "warnings" in English.
 - Web UI Cache Configuration panel no longer loses focus after each keystroke,
   making input fields much easier to edit. (@davidepatti, PR #1804)
 
