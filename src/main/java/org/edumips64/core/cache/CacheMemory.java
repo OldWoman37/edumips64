@@ -39,13 +39,21 @@ public class CacheMemory {
         this.stats.reset();
     }
 
-    public void setConfig(ConfigStore config) {
+    /** Applies the settings for this cache. Settings that do not describe a
+     *  valid cache are ignored.
+     *  @return true if the settings were applied
+     */
+    public boolean setConfig(ConfigStore config) {
         String prefix = (type == CacheType.L1_DATA) ? "L1D" : "L1I";
         int cacheSize = config.getInt(ConfigKey.valueOf(prefix + "_SIZE"));
         int blockSize = config.getInt(ConfigKey.valueOf(prefix + "_BLOCK_SIZE"));
         int associativity = config.getInt(ConfigKey.valueOf(prefix + "_ASSOCIATIVITY"));
         CacheConfig cc = new CacheConfig(cacheSize, blockSize, associativity);
+        if (!cc.isValid()) {
+            return false;
+        }
         setConfig(cc);
+        return true;
     }
 
     public void resetStatus() {

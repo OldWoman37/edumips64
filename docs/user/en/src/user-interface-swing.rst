@@ -156,8 +156,8 @@ incremented, because the last execution cycle is not a full CPU cycle but
 rather a pseudo-cycle whose only duties are to remove the last instruction
 from the pipeline and increment the counter of executed instructions.
 
-The Statistics frame also displays L1 cache statistics when the cache 
-simulator is enabled:
+The Statistics frame also displays L1 cache statistics when the cache
+simulator is enabled in the settings (it is disabled by default):
 
 * **L1I Reads** - Number of read accesses to the L1 instruction cache
 * **L1I Read Misses** - Number of read misses in the L1 instruction cache
@@ -247,6 +247,7 @@ an option to set the UI font size.
 
 The Cache tab allows you to configure the L1 cache simulator settings:
 
+* **Enable L1 cache** - Simulates the caches and shows their statistics (default: disabled)
 * **L1 Data Cache Size** - Size of the L1 data cache in bytes (default: 1024)
 * **L1 Instruction Cache Size** - Size of the L1 instruction cache in bytes (default: 1024)
 * **L1 Data Cache Block Size** - Size of each cache block in bytes (default: 16)
@@ -257,6 +258,12 @@ The Cache tab allows you to configure the L1 cache simulator settings:
 These settings allow you to experiment with different cache configurations to
 understand their impact on program performance. The cache simulator models
 separate L1 data and instruction caches, which is common in modern processors.
+All values must be positive. The block size and the number of sets, which is
+size / (block size x associativity), must be powers of two. Changing these
+settings resets the simulation.
+
+The cache simulator only counts hits and misses: it never changes the number of
+cycles.
 
 Note that the UI scaling with font size is far from perfect, but it should be
 enough to make the simulator usable with high-resolution displays (e.g., 4k).

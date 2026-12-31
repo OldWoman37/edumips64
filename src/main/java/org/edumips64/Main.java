@@ -315,6 +315,7 @@ public class Main {
     symTab = new SymbolTable(memory);
     iom = new IOManager(lfu, memory);
     cachesim = new CacheSimulator();
+    cachesim.setConfig(configStore);
     InstructionBuilder instructionBuilder = new InstructionBuilder(memory, iom, cpu, cachesim, configStore);
     parser = new Parser(lfu, symTab, memory, instructionBuilder);
 
@@ -687,6 +688,7 @@ public class Main {
     cpu.reset();
     symTab.reset();
     cachesim.reset();
+    cachesim.setConfig(configStore);
     builder.reset();
 
     try {
@@ -902,12 +904,12 @@ public class Main {
     // ---------------- CONFIGURE MENU
 
     config.add(settings);
-    settings.addActionListener(e -> new GUIConfig(mainFrame, configStore, (fwdChanged) -> {
+    settings.addActionListener(e -> new GUIConfig(mainFrame, configStore, (resetNeeded) -> {
       getGUIFrontend().updateComponents();
       if (cpuWorker != null) {
         cpuWorker.updateConfigValues();
       }
-      if (fwdChanged) {
+      if (resetNeeded) {
         resetSimulator(true);
       }
     }));

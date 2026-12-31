@@ -11,6 +11,22 @@ public class CacheConfig {
         this.associativity = associativity;
     }
 
+    /** Checks that the cache can be simulated: the block size and the number of
+     *  sets must be powers of two, because they are used to split addresses into
+     *  tag, index and block offset.
+     */
+    public boolean isValid() {
+        if (size <= 0 || associativity <= 0 || !isPowerOfTwo(blockSize)) {
+            return false;
+        }
+        long setSize = (long) blockSize * associativity;
+        return size % setSize == 0 && isPowerOfTwo(size / setSize);
+    }
+
+    private static boolean isPowerOfTwo(long n) {
+        return n > 0 && (n & (n - 1)) == 0;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

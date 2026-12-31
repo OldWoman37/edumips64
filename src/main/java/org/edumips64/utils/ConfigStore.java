@@ -87,10 +87,11 @@ public abstract class ConfigStore {
     ConfigStore.defaults.put(ConfigKey.UI_DARK_THEME, false);
 
     // Cache options
+    ConfigStore.defaults.put(ConfigKey.L1_ENABLED, false);
     ConfigStore.defaults.put(ConfigKey.L1D_SIZE, 1024);
     ConfigStore.defaults.put(ConfigKey.L1I_SIZE, 1024);
-    ConfigStore.defaults.put(ConfigKey.L1D_BLOCK_SIZE, 8);
-    ConfigStore.defaults.put(ConfigKey.L1I_BLOCK_SIZE, 8);
+    ConfigStore.defaults.put(ConfigKey.L1D_BLOCK_SIZE, 16);
+    ConfigStore.defaults.put(ConfigKey.L1I_BLOCK_SIZE, 16);
     ConfigStore.defaults.put(ConfigKey.L1D_ASSOCIATIVITY, 1);
     ConfigStore.defaults.put(ConfigKey.L1I_ASSOCIATIVITY, 1);
   }

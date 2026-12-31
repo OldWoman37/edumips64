@@ -1,5 +1,7 @@
 package org.edumips64.core;
 
+import org.edumips64.utils.ConfigKey;
+import org.edumips64.utils.ConfigStore;
 import org.edumips64.utils.io.WriteException;
 import org.edumips64.utils.io.Writer;
 import org.edumips64.core.cache.CacheConfig;
@@ -7,8 +9,10 @@ import org.edumips64.core.cache.CacheMemory;
 import org.edumips64.core.cache.CacheType;
 
 import java.util.*;
+import java.util.logging.Logger;
 
 public class CacheSimulator {
+    private static final Logger logger = Logger.getLogger(CacheSimulator.class.getName());
 
     private static final int DEFAULT_CACHE_SIZE = 1024;
     private static final int DEFAULT_BLOCK_SIZE = 16;
@@ -22,6 +26,9 @@ public class CacheSimulator {
     // that the data segment starts immediately after the code segment ends.
     private int offset;
 
+    // If false, the caches are not simulated. The trace data is still collected.
+    private boolean enabled = true;
+
     public CacheSimulator() {
         L1InstructionCache = new CacheMemory(
             new CacheConfig(DEFAULT_CACHE_SIZE, DEFAULT_BLOCK_SIZE, DEFAULT_ASSOCIATIVITY),
@@ -31,6 +38,29 @@ public class CacheSimulator {
             new CacheConfig(DEFAULT_CACHE_SIZE, DEFAULT_BLOCK_SIZE, DEFAULT_ASSOCIATIVITY),
             CacheType.L1_DATA
         );
+    }
+
+    /** Applies the cache settings. This also clears the caches and their statistics. */
+    public void setConfig(ConfigStore config) {
+        enabled = config.getBoolean(ConfigKey.L1_ENABLED);
+        for (CacheMemory cache : new CacheMemory[]{L1InstructionCache, L1DataCache}) {
+            if (!cache.setConfig(config)) {
+                logger.warning("Ignoring invalid settings for " + cache.getType());
+            }
+            cache.resetStatus();
+        }
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /** Adds an entry to the trace data, and simulates the access if the caches are enabled. */
+    private void addEntry(CacheMemory cache, String entry) {
+        dineroData.add(entry);
+        if (enabled) {
+            processDineroTraceEntry(cache, entry);
+        }
     }
 
     public CacheMemory getL1DataCache() {
@@ -108,8 +138,7 @@ public class CacheSimulator {
      */
     public void IF(String address) {
         String entry = "i " + address + " 4";
-        dineroData.add(entry);
-        processDineroTraceEntry(this.getL1InstructionCache(),entry);
+        addEntry(L1InstructionCache, entry);
     }
 
     public void Load(String address, int nByte) {
@@ -117,8 +146,7 @@ public class CacheSimulator {
             long addr = Long.parseLong(Converter.hexToLong("0x" + address));
             addr += offset;
             String entry = "r " + Converter.binToHex(Converter.intToBin(64, addr)) + " " + nByte;
-            dineroData.add(entry);
-            processDineroTraceEntry(this.getL1DataCache(),entry);
+            addEntry(L1DataCache, entry);
         } catch (IrregularStringOfHexException | IrregularStringOfBitsException ex) {
             ex.printStackTrace();
         }
@@ -129,8 +157,7 @@ public class CacheSimulator {
             long addr = Long.parseLong(Converter.hexToLong("0x" + address));
             addr += offset;
             String entry = "w " + Converter.binToHex(Converter.intToBin(64, addr)) + " " + nByte;
-            dineroData.add(entry);
-            processDineroTraceEntry(this.getL1DataCache(),entry);
+            addEntry(L1DataCache, entry);
         } catch (IrregularStringOfHexException | IrregularStringOfBitsException ex) {
             ex.printStackTrace();
         }

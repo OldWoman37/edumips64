@@ -4,6 +4,9 @@
 
 ### Added
 
+- The L1 cache simulator can be enabled in the Cache settings tab. It is disabled
+  by default in the desktop and command line versions, and in that case the
+  Statistics frame does not show any information about caches.
 - `#` can now be used to start a comment, like in MARS and SPIM. `#include` and
   immediates with a `#` prefix keep working.
 - Optional branch delay slot mode, as described in Hennessy & Patterson. When
@@ -37,6 +40,9 @@
   Blank lines and lines starting with `;` used to be skipped.
 - Spaces inside string literals are now preserved when loading files from disk.
 - `#include` directives inside comments are now ignored.
+- The settings in the Cache tab are now used by the simulator, and they are
+  checked. They used to be ignored. The default block size is now 16 bytes.
+- The settings dialog no longer loses a number typed right before pressing OK.
 - The error dialog now shows the word "warnings" in English.
 - Web UI Cache Configuration panel no longer loses focus after each keystroke,
   making input fields much easier to edit. (@davidepatti, PR #1804)

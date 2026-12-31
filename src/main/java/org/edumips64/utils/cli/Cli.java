@@ -54,6 +54,7 @@ public class Cli implements Runnable {
         iom.setStdOutput(new StdOutWriter());
 
         cachesim = new CacheSimulator();
+        cachesim.setConfig(this.configStore);
         instructionBuilder = new InstructionBuilder(memory, iom, c, cachesim, this.configStore);
         p = new Parser(new LocalFileUtils(), symTab, memory, instructionBuilder);
         c.setStatus(CPU.CPUStatus.READY);

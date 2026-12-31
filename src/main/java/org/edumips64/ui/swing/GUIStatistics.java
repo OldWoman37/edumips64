@@ -33,6 +33,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.util.Arrays;
 import javax.swing.*;
 
 /**
@@ -54,31 +55,42 @@ public class GUIStatistics extends GUIComponent {
   GUIStatistics(CPU cpu, Memory memory, CacheSimulator cachesim, ConfigStore config, GUITheme theme) {
     super(cpu, memory, config);
     this.theme = theme;
+    this.cachesim = cachesim;
     statPanel = new StatPanel();
     jsp = new JScrollPane(statPanel);
     jsp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
     jsp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-    this.cachesim = cachesim;
-
   }
 
   class StatPanel extends JPanel {
     private static final long serialVersionUID = 81105844698513914L;
-    JList<? extends String> statList;
+    JList<String> statList;
     String [] statistics = {" Execution", " 0 Cycles", " 0 Instructions", " ", " Stalls", " 0 RAW Stalls", " 0 WAW Stalls",
                             " 0 Structural Stalls(Divider not available)", "0 Structural Stalls (Memory not available)",
                             " Code Size", " 0 Bytes", "FPU info", "FCSR", "FCSRGroups", "FCSRMnemonics", "FCSRValues",
                             " L1 Cache Stats", " 0 L1I Reads", " 0 L1I Read Misses",
                             " 0 L1D Reads", " 0 L1D Read Misses", " 0 L1D Writes", " 0 L1D Write Misses"
                            };
+    // Index of the first cache item: they are the last ones in the list.
+    private static final int FIRST_CACHE_ITEM = 16;
+
     StatPanel() {
       super();
       setLayout(new BorderLayout());
       setBackground(theme.getBackgroundColor());
-      statList = new JList<String>(statistics);
+      statList = new JList<String>();
+      showCache(cachesim.isEnabled());
       statList.setFixedCellWidth(scale(400)) ;
       statList.setCellRenderer(new MyListCellRenderer());
       add(statList, BorderLayout.WEST);
+    }
+
+    /** Shows or hides all the items about the caches. */
+    void showCache(boolean show) {
+      int items = show ? statistics.length : FIRST_CACHE_ITEM;
+      if (statList.getModel().getSize() != items) {
+        statList.setListData(Arrays.copyOf(statistics, items));
+      }
     }
   }
 
@@ -88,6 +100,7 @@ public class GUIStatistics extends GUIComponent {
   }
 
   public void update() {
+    statPanel.showCache(cachesim.isEnabled());
     nCycles = cpu.getCycles();
     nInstructions = cpu.getInstructions();
 
@@ -117,7 +130,6 @@ public class GUIStatistics extends GUIComponent {
 
     @Override
     public Component getListCellRendererComponent(JList<? extends String> list, String value, int index, boolean isSelected, boolean cellHasFocus) {
-      statPanel.statList = list;
       JLabel label = new JLabel();
       label.setFont(font);
 

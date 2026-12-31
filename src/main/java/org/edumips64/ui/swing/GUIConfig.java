@@ -22,6 +22,7 @@
  */
 package org.edumips64.ui.swing;
 
+import org.edumips64.core.cache.CacheConfig;
 import org.edumips64.utils.ConfigKey;
 import org.edumips64.utils.ConfigStore;
 import org.edumips64.utils.ConfigStoreTypeException;
@@ -52,6 +53,10 @@ public class GUIConfig extends JDialog {
   // committing the changes to the ConfigStore.
   private Map<ConfigKey, Object> cache;
   private ConfigStore config;
+
+  // Fields that contain numbers. They are read again when the user presses OK,
+  // which can happen before the field that is being edited loses the focus.
+  private final Map<ConfigKey, JNumberField> numberFields = new HashMap<>();
 
   // Callback to call after updates.
   private Consumer<Boolean> updateCallback;
@@ -319,16 +324,15 @@ public class GUIConfig extends JDialog {
     } else if (comp instanceof JNumberField) {
       final JNumberField number = (JNumberField) comp;
       number.setNumber(config.getInt(key));
+      numberFields.put(key, number);
 
       cache.put(key, config.getInt(key));
 
       number.addFocusListener(new FocusAdapter() {
         public void focusLost(FocusEvent e) {
+          // Wrong values are reported when the user confirms the settings.
           if (number.isNumber()) {
             cache.put(key, number.getNumber());
-          } else {
-            logger.info("Error, the specified value is not a number.");
-            JOptionPane.showMessageDialog(GUIConfig.this, CurrentLocale.getString("INT_FORMAT_EXCEPTION"), CurrentLocale.getString("ERROR"), JOptionPane.ERROR_MESSAGE);
           }
         }
       });
@@ -440,12 +444,14 @@ public class GUIConfig extends JDialog {
       boolean fwdChanged = config.getBoolean(ConfigKey.FORWARDING) != (Boolean) ConfigStore.defaults.get(ConfigKey.FORWARDING);
       boolean delaySlotChanged = config.getBoolean(ConfigKey.DELAY_SLOT) != (Boolean) ConfigStore.defaults.get(ConfigKey.DELAY_SLOT);
 
+      boolean cacheChanged = isCacheChanged(ConfigStore.defaults);
+
       // Reset the configuration to defaults.
       config.resetConfiguration();
       logger.log(Level.INFO, "Configuration reset to defaults.");
 
       // Run the update callback.
-      updateCallback.accept(fwdChanged || delaySlotChanged);
+      updateCallback.accept(fwdChanged || delaySlotChanged || cacheChanged);
 
       // Warn the user that they need to restart the simulator if font size or theme changed.
       if (fontChanged || themeChanged) {
@@ -457,6 +463,15 @@ public class GUIConfig extends JDialog {
       setVisible(false);
     });
     okButton.addActionListener(e -> {
+      for (Map.Entry<ConfigKey, JNumberField> field : numberFields.entrySet()) {
+        if (!field.getValue().isNumber()) {
+          JOptionPane.showMessageDialog(this, CurrentLocale.getString("INT_FORMAT_EXCEPTION"),
+                  CurrentLocale.getString("ERROR"), JOptionPane.ERROR_MESSAGE);
+          return;
+        }
+        cache.put(field.getKey(), field.getValue().getNumber());
+      }
+
       logger.log(Level.INFO, "Pushing values: " + cache.toString());
 
       try {
@@ -467,15 +482,26 @@ public class GUIConfig extends JDialog {
           return;
         }
 
+        if (!isCacheValid(cache)) {
+          JOptionPane.showMessageDialog(this,
+                  CurrentLocale.getString("CACHE_CONFIG_INVALID"), CurrentLocale.getString("GUI_WARNING"),
+                  JOptionPane.WARNING_MESSAGE);
+          return;
+        }
+
         boolean fontChanged = config.getInt(ConfigKey.UI_FONT_SIZE) != (Integer) cache.get(ConfigKey.UI_FONT_SIZE);
         boolean themeChanged = config.getBoolean(ConfigKey.UI_DARK_THEME) != (Boolean) cache.get(ConfigKey.UI_DARK_THEME);
         boolean fwdChanged = config.getBoolean(ConfigKey.FORWARDING) != (Boolean) cache.get(ConfigKey.FORWARDING);
         boolean delaySlotChanged = config.getBoolean(ConfigKey.DELAY_SLOT) != (Boolean) cache.get(ConfigKey.DELAY_SLOT);
 
-        // Alert the user that the simulation will be restarted if the forwarding or delay slot setting is changed.
-        if (fwdChanged || delaySlotChanged) {
+        boolean cacheChanged = isCacheChanged(cache);
+
+        // Alert the user that the simulation will be restarted if the forwarding, delay slot or cache settings are changed.
+        if (fwdChanged || delaySlotChanged || cacheChanged) {
             String warningKey;
-            if (fwdChanged && delaySlotChanged) {
+            if (cacheChanged) {
+              warningKey = fwdChanged || delaySlotChanged ? "SETTINGS_RESET_WARNING" : "CACHE_RESET_WARNING";
+            } else if (fwdChanged && delaySlotChanged) {
               warningKey = "PIPELINE_RESET_WARNING";
             } else if (fwdChanged) {
               warningKey = "FWD_RESET_WARNING";
@@ -494,7 +520,7 @@ public class GUIConfig extends JDialog {
         config.mergeFromGenericMap(cache);
 
         // Run the update callback.
-        updateCallback.accept(fwdChanged || delaySlotChanged);
+        updateCallback.accept(fwdChanged || delaySlotChanged || cacheChanged);
 
         // Warn the user that they need to restart the simulator if they changed the font size.
         if (fontChanged || themeChanged) {
@@ -511,6 +537,37 @@ public class GUIConfig extends JDialog {
     });
   }
 
+  private static final ConfigKey[] CACHE_SIZE_KEYS = {
+    ConfigKey.L1D_SIZE, ConfigKey.L1I_SIZE,
+    ConfigKey.L1D_BLOCK_SIZE, ConfigKey.L1I_BLOCK_SIZE,
+    ConfigKey.L1D_ASSOCIATIVITY, ConfigKey.L1I_ASSOCIATIVITY
+  };
+
+  /** Returns true if the given values change the behavior of the cache simulator. */
+  private boolean isCacheChanged(Map<ConfigKey, Object> values) {
+    boolean enabled = (Boolean) values.get(ConfigKey.L1_ENABLED);
+    if (enabled != config.getBoolean(ConfigKey.L1_ENABLED)) {
+      return true;
+    }
+    for (ConfigKey key : CACHE_SIZE_KEYS) {
+      if (enabled && config.getInt(key) != (Integer) values.get(key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isCacheValid(Map<ConfigKey, Object> values) {
+    if (!(Boolean) values.get(ConfigKey.L1_ENABLED)) {
+      return true;
+    }
+    CacheConfig data = new CacheConfig((Integer) values.get(ConfigKey.L1D_SIZE),
+        (Integer) values.get(ConfigKey.L1D_BLOCK_SIZE), (Integer) values.get(ConfigKey.L1D_ASSOCIATIVITY));
+    CacheConfig instructions = new CacheConfig((Integer) values.get(ConfigKey.L1I_SIZE),
+        (Integer) values.get(ConfigKey.L1I_BLOCK_SIZE), (Integer) values.get(ConfigKey.L1I_ASSOCIATIVITY));
+    return data.isValid() && instructions.isValid();
+  }
+
   private JPanel makeCachePanel() {
     gbl = new GridBagLayout();
     gbc = new GridBagConstraints();
@@ -525,12 +582,16 @@ public class GUIConfig extends JDialog {
     panel.setAlignmentY(JPanel.TOP_ALIGNMENT);
     int row = 2;
 
-    addRow(panel, row++, ConfigKey.L1D_SIZE, new JNumberField());
-    addRow(panel, row++, ConfigKey.L1I_SIZE, new JNumberField());
-    addRow(panel, row++, ConfigKey.L1D_BLOCK_SIZE, new JNumberField());
-    addRow(panel, row++, ConfigKey.L1I_BLOCK_SIZE, new JNumberField());
-    addRow(panel, row++, ConfigKey.L1D_ASSOCIATIVITY, new JNumberField());
-    addRow(panel, row++, ConfigKey.L1I_ASSOCIATIVITY, new JNumberField());
+    final JCheckBox enabled = new JCheckBox();
+    addRow(panel, row++, ConfigKey.L1_ENABLED, enabled);
+
+    // The other settings can only be changed if the cache is enabled.
+    for (ConfigKey key : CACHE_SIZE_KEYS) {
+      final JNumberField field = new JNumberField();
+      addRow(panel, row++, key, field);
+      field.setEnabled(enabled.isSelected());
+      enabled.addItemListener(e -> field.setEnabled(enabled.isSelected()));
+    }
 
     grid_add(panel, new JPanel(), gbl, gbc, 0, 1, 0, row, GridBagConstraints.REMAINDER, 1);
     return panel;
