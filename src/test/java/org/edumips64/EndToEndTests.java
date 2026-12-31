@@ -55,6 +55,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
 import static org.hamcrest.CoreMatchers.equalTo;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -77,7 +78,7 @@ public class EndToEndTests extends BaseWithInstructionBuilderTest {
     int cycles;
     int instructions;
     int rawStalls, wawStalls, memStalls, divStalls;
-    int branchTakenStalls, flushCycles;
+    int branchTakenStalls, branchMispredictionStalls, flushCycles;
     String traceFile;
     RegisterFP[] fpRegisters;
     long[] gprValues;
@@ -90,11 +91,13 @@ public class EndToEndTests extends BaseWithInstructionBuilderTest {
       memStalls = cpu.getStructuralStallsMemory();
       divStalls = cpu.getStructuralStallsDivider();
       branchTakenStalls = cpu.getBranchTakenStalls();
+      branchMispredictionStalls = cpu.getBranchMispredictionStalls();
       flushCycles = cpu.getFlushCycles();
 
       // Every cycle must be accounted for.
       assertEquals(cycles, instructions + rawStalls + wawStalls + divStalls + cpu.getStructuralStallsEX()
-          + cpu.getStructuralStallsFuncUnit() + branchTakenStalls + flushCycles);
+          + cpu.getStructuralStallsFuncUnit() + branchTakenStalls
+          + branchMispredictionStalls + flushCycles);
       traceFile = dineroTrace;
 
       // Snapshot GPRs as integer values so that tests can verify register
@@ -1093,6 +1096,91 @@ public class EndToEndTests extends BaseWithInstructionBuilderTest {
   @Test(expected = ParserMultiException.class, timeout=2000)
   public void testIndirectCircularInclude() throws Exception {
     runMipsTest("include-indirect-1.s");
+  }
+
+  // ------------------------------------------------------------------
+  // Branch prediction tests.
+  // ------------------------------------------------------------------
+
+  /** Runs the program without and with branch prediction, checking that only the timing changes. */
+  private CpuTestStatus[] runWithAndWithoutPrediction(String testPath) throws Exception {
+    try {
+      CpuTestStatus off = runMipsTest(testPath);
+      config.putBoolean(ConfigKey.BRANCH_PREDICTION, true);
+      CpuTestStatus on = runMipsTest(testPath);
+      assertArrayEquals(off.gprValues, on.gprValues);
+      assertEquals(off.instructions, on.instructions);
+      assertEquals(0, off.branchMispredictionStalls);
+      return new CpuTestStatus[] {off, on};
+    } finally {
+      config.putBoolean(ConfigKey.BRANCH_PREDICTION, false);
+    }
+  }
+
+  private void checkPrediction(String testPath, int takenOff, int takenOn, int mispredictedOn) throws Exception {
+    for (boolean forwarding : new boolean[] {false, true}) {
+      config.putBoolean(ConfigKey.FORWARDING, forwarding);
+      CpuTestStatus[] s = runWithAndWithoutPrediction(testPath);
+      assertEquals(takenOff, s[0].branchTakenStalls);
+      assertEquals(takenOn, s[1].branchTakenStalls);
+      assertEquals(mispredictedOn, s[1].branchMispredictionStalls);
+      // Without the discarded instructions there can be more RAW stalls if forwarding is disabled.
+      if (forwarding) {
+        assertEquals(s[0].rawStalls, s[1].rawStalls);
+        assertEquals(s[0].cycles - takenOff + takenOn + mispredictedOn, s[1].cycles);
+      }
+    }
+  }
+
+  /** 10 iterations: one penalty to learn the target, and one when the loop ends. */
+  @Test(timeout=5000)
+  public void testBranchPredictionLoop() throws Exception {
+    checkPrediction("branch-prediction-loop.s", 9, 1, 1);
+  }
+
+  /** The inner loop (5 iterations, 3 times) pays the last penalty every time, but learns the target only once. */
+  @Test(timeout=5000)
+  public void testBranchPredictionNestedLoops() throws Exception {
+    checkPrediction("branch-prediction-nested.s", 3 * 4 + 2, 2, 3 + 1);
+  }
+
+  /** Forward branches are predicted not taken, and jumps pay a penalty the first time. */
+  @Test(timeout=5000)
+  public void testBranchPredictionForwardAndJumps() throws Exception {
+    checkPrediction("branch-prediction-forward.s", 3, 2, 1);
+  }
+
+  /** Loop with the test at the top: the jump that closes it is in the buffer after the first iteration. */
+  @Test(timeout=5000)
+  public void testBranchPredictionJumpLoop() throws Exception {
+    checkPrediction("branch-prediction-jump-loop.s", 11, 1, 1);
+  }
+
+  /** The function returns to different addresses: calls are predicted the second time, returns never are. */
+  @Test(timeout=5000)
+  public void testBranchPredictionCalls() throws Exception {
+    checkPrediction("branch-prediction-calls.s", 3 * 4 + 2, 3 * 2 + 3, 1);
+  }
+
+  /** A branch, or a call, can be followed by another branch that is in the buffer. */
+  @Test(timeout=5000)
+  public void testBranchPredictionConsecutiveBranches() throws Exception {
+    checkPrediction("branch-prediction-consecutive.s", 8, 5, 2);
+    runWithAndWithoutPrediction("b.s");
+    runWithAndWithoutPrediction("test-strcmp.s");
+  }
+
+  /** The delay slot has the precedence if both settings are enabled in the configuration. */
+  @Test(timeout=5000)
+  public void testBranchPredictionIgnoredWithDelaySlot() throws Exception {
+    try {
+      config.putBoolean(ConfigKey.DELAY_SLOT, true);
+      CpuTestStatus[] s = runWithAndWithoutPrediction("branch-prediction-loop.s");
+      assertEquals(s[0].cycles, s[1].cycles);
+      assertEquals(0, s[1].branchMispredictionStalls);
+    } finally {
+      config.putBoolean(ConfigKey.DELAY_SLOT, false);
+    }
   }
 
   // ------------------------------------------------------------------

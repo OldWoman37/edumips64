@@ -9,6 +9,9 @@
   Statistics frame does not show any information about caches.
 - The Statistics frame shows the branch taken stalls, the pipeline flush cycles
   and the CPI without the flush, so that all the cycles are accounted for.
+- Optional static branch prediction (backward branches, `J` and `JAL` taken,
+  forward branches not taken) with a branch target buffer, in the Main Settings
+  tab. It cannot be used together with the branch delay slot.
 - The Cycles frame has a header row with the cycle numbers.
 - The scroll bars of the Cycles frame are linked, so that the frame follows the
   diagram when scrolling in any direction.

@@ -52,7 +52,7 @@ public class GUIStatistics extends GUIComponent {
   // Cycles needed to complete the last instruction after it is fetched (ID, EX, MEM, WB).
   private static final int PIPELINE_FLUSH = 4;
 
-  private int branchTakenStalls, flushCycles;
+  private int branchTakenStalls, branchMispredictionStalls, flushCycles;
   private float cpi, cpiWithoutFlush;
   GUITheme theme;
   private CacheSimulator cachesim;
@@ -71,14 +71,14 @@ public class GUIStatistics extends GUIComponent {
     private static final long serialVersionUID = 81105844698513914L;
     JList<String> statList;
     String [] statistics = {" Execution", " 0 Cycles", " 0 Instructions", " ", " 0 Pipeline Flush Cycles", " ",
-                            " Stalls", " 0 RAW Stalls", " 0 Branch Taken Stalls", " 0 WAW Stalls",
+                            " Stalls", " 0 RAW Stalls", " 0 Branch Taken Stalls", " 0 Branch Misprediction Stalls", " 0 WAW Stalls",
                             " 0 Structural Stalls(Divider not available)", "0 Structural Stalls (Memory not available)",
                             " Code Size", " 0 Bytes", "FPU info", "FCSR", "FCSRGroups", "FCSRMnemonics", "FCSRValues",
                             " L1 Cache Stats", " 0 L1I Reads", " 0 L1I Read Misses",
                             " 0 L1D Reads", " 0 L1D Read Misses", " 0 L1D Writes", " 0 L1D Write Misses"
                            };
     // Index of the first cache item: they are the last ones in the list.
-    private static final int FIRST_CACHE_ITEM = 19;
+    private static final int FIRST_CACHE_ITEM = 20;
 
     StatPanel() {
       super();
@@ -117,6 +117,7 @@ public class GUIStatistics extends GUIComponent {
 
     flushCycles = cpu.getFlushCycles();
     branchTakenStalls = cpu.getBranchTakenStalls();
+    branchMispredictionStalls = cpu.getBranchMispredictionStalls();
 
     rawStalls = cpu.getRAWStalls();
     codeSize = (memory.getInstructionsNumber()) * 4;
@@ -201,57 +202,60 @@ public class GUIStatistics extends GUIComponent {
         label.setText(" " + branchTakenStalls + " " + CurrentLocale.getString("BTS"));
         return label;
       case 9:
-        label.setText(" " + WAWStalls + " " + CurrentLocale.getString("WAWS"));
+        label.setText(" " + branchMispredictionStalls + " " + CurrentLocale.getString("BMS"));
         return label;
       case 10:
-        label.setText(" " + dividerStalls + " " + CurrentLocale.getString("STRUCTS_DIVNOTAVAILABLE"));
+        label.setText(" " + WAWStalls + " " + CurrentLocale.getString("WAWS"));
         return label;
       case 11:
-        label.setText(" " + memoryStalls  + " " + CurrentLocale.getString("STRUCTS_MEMNOTAVAILABLE"));
+        label.setText(" " + dividerStalls + " " + CurrentLocale.getString("STRUCTS_DIVNOTAVAILABLE"));
         return label;
       case 12:
+        label.setText(" " + memoryStalls  + " " + CurrentLocale.getString("STRUCTS_MEMNOTAVAILABLE"));
+        return label;
+      case 13:
         label.setText(" " + CurrentLocale.getString("CSIZE"));
         label.setForeground(Color.red);
         return label;
-      case 13:
+      case 14:
         label.setText(" " + codeSize + " " + CurrentLocale.getString("BYTES"));
         return label;
-      case 14:
+      case 15:
         label.setText(" " + CurrentLocale.getString("FPUINFO"));
         label.setForeground(Color.red);
         return label;
-      case 15:
+      case 16:
         label.setText(" " + CurrentLocale.getString("FPUFCSR"));
         return label;
-      case 16:
+      case 17:
         label.setText(" " + "    FCC       Cause EnablFlag RM");
         return label;
-      case 17:
+      case 18:
         label.setText(" " + "7654321 0      VZOUIVZOUIVZOUI");
         return label;
-      case 18:
+      case 19:
         label.setText(" " + cpu.getFCSR().getBinString());
         return label;
-      case 19:
+      case 20:
         label.setText(" " + CurrentLocale.getString("L1CACHESTATS"));
         label.setForeground(Color.red);
         return label;
-      case 20:
+      case 21:
         label.setText(" " + L1I_reads + " " + CurrentLocale.getString("L1I READS"));
         return label;
-      case 21:
+      case 22:
         label.setText(" " + L1I_reads_misses + " " + CurrentLocale.getString("L1I READ MISSES"));
         return label;
-      case 22:
+      case 23:
         label.setText(" " + L1D_reads + " " + CurrentLocale.getString("L1D READS"));
         return label;
-      case 23:
+      case 24:
         label.setText(" " + L1D_reads_misses + " " + CurrentLocale.getString("L1D READ MISSES"));
         return label;
-      case 24:
+      case 25:
         label.setText(" " + L1D_writes + " " + CurrentLocale.getString("L1D WRITES"));
         return label;
-      case 25:
+      case 26:
         label.setText(" " + L1D_writes_misses + " " + CurrentLocale.getString("L1D WRITE MISSES"));
         return label;
       default:

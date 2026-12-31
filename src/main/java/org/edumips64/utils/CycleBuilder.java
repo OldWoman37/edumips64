@@ -61,6 +61,10 @@ public class CycleBuilder {
   // DividerNotAvailable, RAW, WAW), in order to understand if a new
   // instruction has to be added to "elementsList"
   private int oldInputStructuralStalls;
+  // Number of fetched instructions that were discarded because of branches and jumps.
+  private int oldDiscardedInstructions;
+  // Element of the instruction in the IF stage, or null if there is none (e.g., at the end of the program).
+  private CycleElement ifElement;
   private List<CycleElement> lastElements;
 
   public CycleBuilder(CPU cpu) {
@@ -103,6 +107,7 @@ public class CycleBuilder {
   public void reset() {
     elementsList.clear();
     lastElements.clear();
+    ifElement = null;
     oldTime = 0;
     instructionsCount = 0;
   }
@@ -113,6 +118,12 @@ public class CycleBuilder {
     Map<Pipeline.Stage, InstructionInterface> pipeline = cpu.getPipeline();
     curTime = cpu.getCycles();
     int instrInPipelineCount = cpu.getInstructionCount();
+
+    // If the CPU discarded the instruction that was in IF, its element must not be updated anymore. The
+    // same instruction can be in another stage, for example if it's the first one of a short loop.
+    if (oldTime != curTime && ifElement != null && oldDiscardedInstructions != getDiscardedInstructions()) {
+      ifElement.setDiscarded();
+    }
 
     // View into the last N elements of the list. This list is used to search for CycleElements
     // corresponding to a given instruction in the getElementToUpdate() method.
@@ -188,6 +199,7 @@ public class CycleBuilder {
             logger.info("Adding a new element to the list of elements");
             CycleElement newElement = new CycleElement(ifInstruction, curTime);
             elementsList.add(newElement);
+            ifElement = newElement;
           }
           instructionsCount++;
         } else {
@@ -197,6 +209,8 @@ public class CycleBuilder {
             el.addState(" ");
           }
         }
+      } else {
+        ifElement = null;
       }
 
       // If there were stalls, such as RAW, WAW, EXNotAvailable,
@@ -360,7 +374,7 @@ public class CycleBuilder {
     // CycleElements, or when the list is exhausted. (N == instructionProcessedCount).
     int instructionSeenCount = 0;
     for (CycleElement el : lastElements) {
-      if (el.getSerialNumber() == serial) {
+      if (el.getSerialNumber() == serial && !el.isDiscarded()) {
         if (instructionSeenCount == instructionProcessedCount) {
           element = el;
           break;
@@ -374,7 +388,12 @@ public class CycleBuilder {
     return element;
   }
 
+  private int getDiscardedInstructions() {
+    return cpu.getBranchTakenStalls() + cpu.getBranchMispredictionStalls();
+  }
+
   private void updateStalls() {
+    oldDiscardedInstructions = getDiscardedInstructions();
     oldMemoryStalls = cpu.getMemoryStalls();
     oldRAWStalls = cpu.getRAWStalls();
     oldWAWStalls = cpu.getWAWStalls();

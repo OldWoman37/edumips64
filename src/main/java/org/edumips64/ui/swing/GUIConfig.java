@@ -132,12 +132,24 @@ public class GUIConfig extends JDialog {
     int row = 2;
 
     addRow(panel, row++, ConfigKey.FORWARDING, new JCheckBox());
-    addRow(panel, row++, ConfigKey.DELAY_SLOT, new JCheckBox());
+    final JCheckBox delaySlot = new JCheckBox();
+    final JCheckBox prediction = new JCheckBox();
+    addRow(panel, row++, ConfigKey.DELAY_SLOT, delaySlot);
+    addRow(panel, row++, ConfigKey.BRANCH_PREDICTION, prediction);
+    makeMutuallyExclusive(delaySlot, prediction);
     addRow(panel, row++, ConfigKey.N_STEPS, new JNumberField());
 
     // fill remaining vertical space
     grid_add(panel, new JPanel(), gbl, gbc, 0, 1, 0, row, GridBagConstraints.REMAINDER, 1);
     return panel;
+  }
+
+  /** Allows to select at most one of the given check boxes: the other one cannot be selected until it is cleared. */
+  private static void makeMutuallyExclusive(JCheckBox a, JCheckBox b) {
+    a.addItemListener(e -> b.setEnabled(!a.isSelected()));
+    b.addItemListener(e -> a.setEnabled(!b.isSelected()));
+    b.setEnabled(!a.isSelected());
+    a.setEnabled(!b.isSelected() || a.isSelected());
   }
 
   private JPanel makeBehaviorPanel() {
@@ -443,6 +455,7 @@ public class GUIConfig extends JDialog {
       boolean themeChanged = config.getBoolean(ConfigKey.UI_DARK_THEME) != (Boolean) ConfigStore.defaults.get(ConfigKey.UI_DARK_THEME);
       boolean fwdChanged = config.getBoolean(ConfigKey.FORWARDING) != (Boolean) ConfigStore.defaults.get(ConfigKey.FORWARDING);
       boolean delaySlotChanged = config.getBoolean(ConfigKey.DELAY_SLOT) != (Boolean) ConfigStore.defaults.get(ConfigKey.DELAY_SLOT);
+      boolean predictionChanged = config.getBoolean(ConfigKey.BRANCH_PREDICTION) != (Boolean) ConfigStore.defaults.get(ConfigKey.BRANCH_PREDICTION);
 
       boolean cacheChanged = isCacheChanged(ConfigStore.defaults);
 
@@ -451,7 +464,7 @@ public class GUIConfig extends JDialog {
       logger.log(Level.INFO, "Configuration reset to defaults.");
 
       // Run the update callback.
-      updateCallback.accept(fwdChanged || delaySlotChanged || cacheChanged);
+      updateCallback.accept(fwdChanged || delaySlotChanged || predictionChanged || cacheChanged);
 
       // Warn the user that they need to restart the simulator if font size or theme changed.
       if (fontChanged || themeChanged) {
@@ -493,15 +506,16 @@ public class GUIConfig extends JDialog {
         boolean themeChanged = config.getBoolean(ConfigKey.UI_DARK_THEME) != (Boolean) cache.get(ConfigKey.UI_DARK_THEME);
         boolean fwdChanged = config.getBoolean(ConfigKey.FORWARDING) != (Boolean) cache.get(ConfigKey.FORWARDING);
         boolean delaySlotChanged = config.getBoolean(ConfigKey.DELAY_SLOT) != (Boolean) cache.get(ConfigKey.DELAY_SLOT);
+        boolean predictionChanged = config.getBoolean(ConfigKey.BRANCH_PREDICTION) != (Boolean) cache.get(ConfigKey.BRANCH_PREDICTION);
 
         boolean cacheChanged = isCacheChanged(cache);
 
-        // Alert the user that the simulation will be restarted if the forwarding, delay slot or cache settings are changed.
-        if (fwdChanged || delaySlotChanged || cacheChanged) {
+        // Alert the user that the simulation will be restarted if the forwarding, delay slot, branch prediction or cache settings are changed.
+        if (fwdChanged || delaySlotChanged || predictionChanged || cacheChanged) {
             String warningKey;
             if (cacheChanged) {
-              warningKey = fwdChanged || delaySlotChanged ? "SETTINGS_RESET_WARNING" : "CACHE_RESET_WARNING";
-            } else if (fwdChanged && delaySlotChanged) {
+              warningKey = fwdChanged || delaySlotChanged || predictionChanged ? "SETTINGS_RESET_WARNING" : "CACHE_RESET_WARNING";
+            } else if (predictionChanged || (fwdChanged && delaySlotChanged)) {
               warningKey = "PIPELINE_RESET_WARNING";
             } else if (fwdChanged) {
               warningKey = "FWD_RESET_WARNING";
@@ -520,7 +534,7 @@ public class GUIConfig extends JDialog {
         config.mergeFromGenericMap(cache);
 
         // Run the update callback.
-        updateCallback.accept(fwdChanged || delaySlotChanged || cacheChanged);
+        updateCallback.accept(fwdChanged || delaySlotChanged || predictionChanged || cacheChanged);
 
         // Warn the user that they need to restart the simulator if they changed the font size.
         if (fontChanged || themeChanged) {

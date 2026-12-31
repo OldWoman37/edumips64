@@ -43,6 +43,9 @@ public class CycleElement {
   // Used for testing and debugging purposes.
   private boolean hasInvalidTransaction = false;
 
+  // True if the instruction was discarded after being fetched, because of a branch or a jump.
+  private boolean discarded = false;
+
   private static final Logger logger = Logger.getLogger(CycleElement.class.getName());
 
   /**
@@ -123,6 +126,14 @@ public class CycleElement {
 
   String getLastState() {
     return states.getLast();
+  }
+
+  void setDiscarded() {
+    discarded = true;
+  }
+
+  boolean isDiscarded() {
+    return discarded;
   }
 
   /**

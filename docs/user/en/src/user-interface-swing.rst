@@ -168,10 +168,14 @@ from the pipeline and increment the counter of executed instructions.
 * **Branch Taken Stalls** - Instructions that were fetched and then discarded
   because of a taken branch or a jump. Always 0 if the branch delay slot is
   enabled.
+* **Branch Misprediction Stalls** - Instructions that were fetched and then
+  discarded because the direction of a branch was predicted wrongly. Always 0
+  if branch prediction is disabled.
 
 When a program that only uses integer instructions ends::
 
-  Cycles = Instructions + RAW Stalls + Branch Taken Stalls + Pipeline Flush Cycles
+  Cycles = Instructions + RAW Stalls + Branch Taken Stalls
+           + Branch Misprediction Stalls + Pipeline Flush Cycles
 
 The Statistics frame also displays L1 cache statistics when the cache
 simulator is enabled in the settings (it is disabled by default):
@@ -233,7 +237,7 @@ after asking for confirmation; this is useful to recover from a misconfigured
 simulator without having to change each option manually.
 
 The Main Settings tab allow to configure forwarding, the branch delay slot,
-and the number of steps in the Multi Cycle mode.
+branch prediction, and the number of steps in the Multi Cycle mode.
 
 The Behavior tab allow to enable or disable warnings during the parsing phase,
 the "Sync graphics with CPU in multi-step execution" option, when checked,
@@ -444,6 +448,53 @@ clear diagnostic instead of silent corruption:
 
 End-to-end tests in ``EndToEndTests`` (search for ``testDelaySlot``)
 pin down each of these cases.
+
+Branch Prediction
+~~~~~~~~~~~~~~~~~
+EduMIPS64 can optionally predict branches and jumps, to avoid discarding an
+instruction every time that one of them is taken. The setting is in the Main Settings tab, and
+is disabled by default. It only changes the number of cycles, never the results
+of a program.
+
+The prediction is static: **backward branches are predicted taken**, because
+they usually close a loop, and **forward branches are predicted not taken**.
+``J`` and ``JAL`` are always taken. ``B label`` is a shorthand for
+``BEQ r0, r0, label``, and is predicted like the other branches.
+
+Branches are still decoded and resolved in the ID stage. To fetch the target of
+a branch right after the branch itself, the IF stage looks up the address of
+each instruction in a **branch target buffer**, that contains the targets of
+the backward branches, ``J`` and ``JAL`` that have already been taken. The
+buffer never gets full. The targets of ``JR`` and ``JALR`` are not predicted,
+because they are read from a register and can change.
+
++-----------------------------------+-----------+-------------------------------+
+| Branch                            | Penalty   | Counted as                    |
++===================================+===========+===============================+
+| Backward, taken, first time       | 1 cycle   | Branch Taken Stalls           |
++-----------------------------------+-----------+-------------------------------+
+| Backward, taken, after that       | 0         |                               |
++-----------------------------------+-----------+-------------------------------+
+| Backward, not taken, in buffer    | 1 cycle   | Branch Misprediction Stalls   |
++-----------------------------------+-----------+-------------------------------+
+| Backward, not taken, not in buffer| 0         |                               |
++-----------------------------------+-----------+-------------------------------+
+| Forward, taken                    | 1 cycle   | Branch Misprediction Stalls   |
++-----------------------------------+-----------+-------------------------------+
+| Forward, not taken                | 0         |                               |
++-----------------------------------+-----------+-------------------------------+
+| ``J``, ``JAL``, first time        | 1 cycle   | Branch Taken Stalls           |
++-----------------------------------+-----------+-------------------------------+
+| ``J``, ``JAL``, after that        | 0         |                               |
++-----------------------------------+-----------+-------------------------------+
+| ``JR``, ``JALR``                  | 1 cycle   | Branch Taken Stalls           |
++-----------------------------------+-----------+-------------------------------+
+
+Without the discarded instructions, dependent instructions get closer to each
+other, so in some programs there can be more RAW stalls. Branch prediction and the branch
+delay slot cannot be enabled at the same time, because with the delay slot the
+instruction after a branch is never discarded. Changing the setting resets the
+simulation.
 
 Dinero Frontend
 ~~~~~~~~~~~~~~~

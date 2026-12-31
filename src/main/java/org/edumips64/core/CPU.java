@@ -32,7 +32,10 @@ import org.edumips64.core.fpu.RegisterFP;
 import org.edumips64.core.is.AddressErrorException;
 import org.edumips64.core.is.BreakException;
 import org.edumips64.core.is.HaltException;
+import org.edumips64.core.is.FPConditionalBranchesInstructions;
 import org.edumips64.core.is.FlowControlInstructions;
+import org.edumips64.core.is.FlowControl_IType;
+import org.edumips64.core.is.FlowControl_JType;
 import org.edumips64.core.is.InstructionInterface;
 import org.edumips64.core.is.IntegerOverflowException;
 import org.edumips64.core.is.InvalidDelaySlotException;
@@ -97,7 +100,19 @@ public class CPU {
 
   /** Statistics */
   private int cycles, instructions, RAWStalls, WAWStalls, dividerStalls, funcUnitStalls, memoryStalls, exStalls;
-  private int branchTakenStalls, flushCycles;
+  private int branchTakenStalls, branchMispredictionStalls, flushCycles;
+
+  /** Branch target buffer: maps the address of a backward branch, or of
+   *  a J or JAL, to the address of its target. An entry is added the first
+   *  time that the instruction is taken, and is never evicted. Only used if branch prediction is enabled. */
+  private final Map<Long, Long> branchTargetBuffer = new HashMap<>();
+
+  /** True if the instruction in the IF (or ID) stage was found in the branch
+   *  target buffer, and therefore the instruction fetched after it is its target. */
+  private boolean ifPredictedTaken, idPredictedTaken;
+
+  /** Address of the instruction in the ID stage. */
+  private long idAddress;
 
   /** BUBBLE */
   private InstructionInterface bubble;
@@ -359,11 +374,20 @@ public class CPU {
   }
 
   /** Returns the number of instructions that were fetched and then discarded because of a taken branch or a jump.
-   *  It is always 0 if the delay slot is enabled.
+   *  It is always 0 if the delay slot is enabled. If branch prediction is enabled, the instructions discarded because
+   *  of a wrong prediction are not included: see {@link #getBranchMispredictionStalls()}.
    * @return an integer
    */
   public int getBranchTakenStalls() {
     return branchTakenStalls;
+  }
+
+  /** Returns the number of instructions that were fetched and then discarded because the direction of a branch was not
+   *  predicted correctly. It is always 0 if branch prediction is disabled.
+   * @return an integer
+   */
+  public int getBranchMispredictionStalls() {
+    return branchMispredictionStalls;
   }
 
   /** Returns the number of cycles spent completing the instructions in the pipeline after the last fetch.
@@ -634,12 +658,103 @@ public class CPU {
       // the instruction that was fetched sequentially in the prior cycle.
       // Then advance the jump instruction from ID to EX and put a bubble in
       // ID, which represents the flushed slot in the cycle view.
-      branchTakenStalls++;
+      //
+      // If branch prediction is enabled, this also happens when a branch that
+      // was predicted as taken is not taken: the PC then points to the
+      // instruction that follows the branch.
+      recordBranchPenalty();
       pipe.flushAndSet(Pipeline.Stage.IF, mem.getInstruction(pc));
       pipe.advance(Pipeline.Stage.ID, Pipeline.Stage.EX);
       pipe.setStage(Pipeline.Stage.ID, bubble);
-      old_pc.writeDoubleWord((pc.getValue()));
-      pc.writeDoubleWord((pc.getValue()) + 4);
+      idPredictedTaken = false;
+      updatePCAfterFetch();
+    }
+  }
+
+  /**
+   * Updates the statistics when the instruction in IF has to be discarded
+   * because of the branch or jump in ID, and adds the backward branches
+   * and the jumps with a fixed target (J and JAL) to the branch target buffer.
+   *
+   * <p>The prediction is static: backward branches are taken, forward ones are
+   * not. J and JAL are always taken. If they, or the backward branches, are not
+   * in the buffer yet, they are not mispredicted, but their target is not known
+   * in time. The target of register jumps (JR, JALR) is never predicted.
+   */
+  private void recordBranchPenalty() {
+    boolean isBranch = pipe.ID() instanceof FlowControl_IType
+        || pipe.ID() instanceof FPConditionalBranchesInstructions;
+    boolean isFixedJump = pipe.ID() instanceof FlowControl_JType;
+
+    if (idPredictedTaken) {
+      branchMispredictionStalls++;
+    } else if (!isBranchPredictionEnabled() || !(isBranch || isFixedJump)) {
+      branchTakenStalls++;
+    } else if (isFixedJump || pc.getValue() <= idAddress) {
+      branchTargetBuffer.put(idAddress, pc.getValue());
+      branchTakenStalls++;
+    } else {
+      branchMispredictionStalls++;
+    }
+  }
+
+  /**
+   * Updates the program counter after fetching the instruction it points to.
+   * The next instruction to fetch is the following one, unless the fetched
+   * instruction is in the branch target buffer.
+   */
+  private void updatePCAfterFetch() throws IrregularWriteOperationException {
+    long fetched = pc.getValue();
+    Long target = isBranchPredictionEnabled() ? branchTargetBuffer.get(fetched) : null;
+    ifPredictedTaken = target != null;
+    old_pc.writeDoubleWord(fetched);
+    pc.writeDoubleWord(ifPredictedTaken ? target : fetched + 4);
+  }
+
+  /** Moves the instruction in IF to ID, together with its prediction. */
+  private void advanceIFToID() {
+    pipe.advance(Pipeline.Stage.IF, Pipeline.Stage.ID);
+    idPredictedTaken = ifPredictedTaken;
+    idAddress = old_pc.getValue();
+  }
+
+  /**
+   * Executes the ID() method of the instruction in ID when it, or the one in
+   * IF, was predicted as a taken branch. In both cases the PC contains the
+   * address of a predicted target, while the instructions expect the one that
+   * results from fetching sequentially.
+   *
+   * @return true if there is a RAW conflict, false if the instruction can
+   *         proceed and the instruction in IF is the right one.
+   * @throws JumpException if the instruction in IF must be discarded: the PC
+   *         contains the address of the one that must replace it.
+   */
+  private boolean executeIDWithPrediction() throws IntegerOverflowException, TwosComplementSumException, WAWException, IrregularStringOfBitsException, FPInvalidOperationException, BreakException, IrregularWriteOperationException, JumpException, StoppingException {
+    long predictedPC = pc.getValue();
+    boolean keepPredictedPC = true;
+    pc.writeDoubleWord(idAddress + 8);
+    try {
+      if (pipe.ID().ID()) {
+        return true;
+      }
+      if (idPredictedTaken) {
+        logger.info("The branch was predicted as taken, but it is not.");
+        keepPredictedPC = false;
+        pc.writeDoubleWord(idAddress + 4);
+        throw new JumpException();
+      }
+      return false;
+    } catch (JumpException e) {
+      if (idPredictedTaken && keepPredictedPC) {
+        logger.info("The branch was correctly predicted as taken.");
+        return false;
+      }
+      keepPredictedPC = false;
+      throw e;
+    } finally {
+      if (keepPredictedPC) {
+        pc.writeDoubleWord(predictedPC);
+      }
     }
   }
 
@@ -793,7 +908,7 @@ public class CPU {
     // Can change the CPU status from RUNNING to STOPPING.
     boolean rawException = false;
     try {
-      rawException = pipe.ID().ID();
+      rawException = idPredictedTaken || ifPredictedTaken ? executeIDWithPrediction() : pipe.ID().ID();
     } catch (StoppingException e) {
       logger.info("Stopping CPU due to SYSCALL (" + pipe.ID().hashCode() + ")");
       setStatus(CPU.CPUStatus.STOPPING);
@@ -835,19 +950,19 @@ public class CPU {
       }
 
       logger.info("Moving " + pipe.IF() + " to ID");
-      pipe.advance(Pipeline.Stage.IF, Pipeline.Stage.ID);
+      advanceIFToID();
 
       InstructionInterface next_if = mem.getInstruction(pc);
       logger.info("Fetched new instruction " + next_if);
 
-      old_pc.writeDoubleWord((pc.getValue()));
-      pc.writeDoubleWord((pc.getValue()) + 4);
+      updatePCAfterFetch();
       logger.info("New Program Counter value: " + pc.toString());
       logger.info("Putting " + next_if + "in IF.");
       pipe.setStage(Pipeline.Stage.IF, next_if);
     } else {
       flushCycles++;
       pipe.setStage(Pipeline.Stage.ID, bubble);
+      idPredictedTaken = false;
     }
 
     if (breaking) {
@@ -873,6 +988,11 @@ public class CPU {
     exStalls = 0;
     memoryStalls = 0;
     branchTakenStalls = 0;
+    branchMispredictionStalls = 0;
+    branchTargetBuffer.clear();
+    ifPredictedTaken = false;
+    idPredictedTaken = false;
+    idAddress = 0;
     flushCycles = 0;
     registersForwardedThisCycle.clear();
 
@@ -1017,6 +1137,16 @@ public class CPU {
   }
 
   /**
+   * @return true if the static branch prediction (backward branches, J and JAL
+   *         taken, forward branches not taken) with a branch target buffer is enabled. It is not available
+   *         if the delay slot is enabled, because in that case the instruction
+   *         fetched after a branch is never discarded.
+   */
+  public boolean isBranchPredictionEnabled() {
+    return config.getBoolean(ConfigKey.BRANCH_PREDICTION) && !isDelaySlotEnabled();
+  }
+
+  /**
    * Advances the pipeline by one stage in delay-slot mode after a
    * JumpException: the instruction previously in IF (the architectural
    * delay slot) moves into ID, the branch/jump moves from ID to EX, and a
@@ -1030,10 +1160,9 @@ public class CPU {
    */
   private void advanceDelaySlotPipeline() throws IrregularStringOfBitsException, IrregularWriteOperationException {
     pipe.advance(Pipeline.Stage.ID, Pipeline.Stage.EX);
-    pipe.advance(Pipeline.Stage.IF, Pipeline.Stage.ID);
+    advanceIFToID();
     pipe.setStage(Pipeline.Stage.IF, mem.getInstruction(pc));
-    old_pc.writeDoubleWord((pc.getValue()));
-    pc.writeDoubleWord((pc.getValue()) + 4);
+    updatePCAfterFetch();
   }
 
   /**
