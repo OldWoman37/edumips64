@@ -77,6 +77,7 @@ public class EndToEndTests extends BaseWithInstructionBuilderTest {
     int cycles;
     int instructions;
     int rawStalls, wawStalls, memStalls, divStalls;
+    int branchTakenStalls, flushCycles;
     String traceFile;
     RegisterFP[] fpRegisters;
     long[] gprValues;
@@ -88,6 +89,12 @@ public class EndToEndTests extends BaseWithInstructionBuilderTest {
       rawStalls = cpu.getRAWStalls();
       memStalls = cpu.getStructuralStallsMemory();
       divStalls = cpu.getStructuralStallsDivider();
+      branchTakenStalls = cpu.getBranchTakenStalls();
+      flushCycles = cpu.getFlushCycles();
+
+      // Every cycle must be accounted for.
+      assertEquals(cycles, instructions + rawStalls + wawStalls + divStalls + cpu.getStructuralStallsEX()
+          + cpu.getStructuralStallsFuncUnit() + branchTakenStalls + flushCycles);
       traceFile = dineroTrace;
 
       // Snapshot GPRs as integer values so that tests can verify register
@@ -1434,5 +1441,29 @@ public class EndToEndTests extends BaseWithInstructionBuilderTest {
         statuses.get(false).gprValues[5], equalTo(12L));
     collector.checkThat("JALR link value with delay slot (after slot)",
         statuses.get(true).gprValues[5], equalTo(16L));
+  }
+
+  private void checkLoop(boolean forwarding, boolean delaySlot, int cycles, int instructions, int raw, int branch) throws Exception {
+    config.putBoolean(ConfigKey.FORWARDING, forwarding);
+    config.putBoolean(ConfigKey.DELAY_SLOT, delaySlot);
+    try {
+      CpuTestStatus status = runMipsTest("statistics-loop.s");
+      assertEquals(cycles, status.cycles);
+      assertEquals(instructions, status.instructions);
+      assertEquals(raw, status.rawStalls);
+      assertEquals(branch, status.branchTakenStalls);
+      assertEquals(4, status.flushCycles);
+    } finally {
+      config.putBoolean(ConfigKey.DELAY_SLOT, false);
+    }
+  }
+
+  /** Branch taken stalls and flush cycles, which complete the count of the cycles. */
+  @Test(timeout=2000)
+  public void testBranchTakenStallsAndFlushCycles() throws Exception {
+    checkLoop(false, false, 126, 53, 60, 9);
+    checkLoop(true, false, 86, 53, 20, 9);
+    checkLoop(false, true, 126, 62, 60, 0);
+    checkLoop(true, true, 86, 62, 20, 0);
   }
 }

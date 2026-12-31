@@ -7,6 +7,8 @@
 - The L1 cache simulator can be enabled in the Cache settings tab. It is disabled
   by default in the desktop and command line versions, and in that case the
   Statistics frame does not show any information about caches.
+- The Statistics frame shows the branch taken stalls, the pipeline flush cycles
+  and the CPI without the flush, so that all the cycles are accounted for.
 - `#` can now be used to start a comment, like in MARS and SPIM. `#include` and
   immediates with a `#` prefix keep working.
 - Optional branch delay slot mode, as described in Hennessy & Patterson. When
@@ -42,6 +44,7 @@
 - `#include` directives inside comments are now ignored.
 - The settings in the Cache tab are now used by the simulator, and they are
   checked. They used to be ignored. The default block size is now 16 bytes.
+- The CPI is now rounded to three decimals, instead of being truncated.
 - The L1 data cache now uses the actual data addresses. They used to be shifted
   by the length of the code, so the misses could change with it.
 - The settings dialog no longer loses a number typed right before pressing OK.

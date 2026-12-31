@@ -156,6 +156,18 @@ incremented, because the last execution cycle is not a full CPU cycle but
 rather a pseudo-cycle whose only duties are to remove the last instruction
 from the pipeline and increment the counter of executed instructions.
 
+* **Pipeline Flush Cycles** - Cycles spent completing the last instructions
+  after the last fetch. They are 4 in programs that only use integer
+  instructions, and can be more if a floating point operation is still running.
+* **CPI without flush** - (Cycles - 4) / Instructions
+* **Branch Taken Stalls** - Instructions that were fetched and then discarded
+  because of a taken branch or a jump. Always 0 if the branch delay slot is
+  enabled.
+
+When a program that only uses integer instructions ends::
+
+  Cycles = Instructions + RAW Stalls + Branch Taken Stalls + Pipeline Flush Cycles
+
 The Statistics frame also displays L1 cache statistics when the cache
 simulator is enabled in the settings (it is disabled by default):
 

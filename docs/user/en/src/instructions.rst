@@ -440,8 +440,9 @@ branch is actually taken, the speculatively fetched instructions are squashed
 from the pipeline and execution resumes from the branch target.
 
 Those instructions effectively executes the jump in the ID stage, so often an
-useless fetch is executed. In this case, two instructions are removed from the
-pipeline, and the branch taken stalls counter is incremented by two units.
+useless fetch is executed. In this case, one instruction is removed from the
+pipeline, and the branch taken stalls counter is incremented by one unit. This
+does not happen if the branch delay slot is enabled.
 
 List of R-Type flow control instructions:
 

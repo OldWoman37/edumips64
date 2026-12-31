@@ -97,6 +97,7 @@ public class CPU {
 
   /** Statistics */
   private int cycles, instructions, RAWStalls, WAWStalls, dividerStalls, funcUnitStalls, memoryStalls, exStalls;
+  private int branchTakenStalls, flushCycles;
 
   /** BUBBLE */
   private InstructionInterface bubble;
@@ -355,6 +356,21 @@ public class CPU {
    */
   public int getStructuralStallsFuncUnit() {
     return funcUnitStalls;
+  }
+
+  /** Returns the number of instructions that were fetched and then discarded because of a taken branch or a jump.
+   *  It is always 0 if the delay slot is enabled.
+   * @return an integer
+   */
+  public int getBranchTakenStalls() {
+    return branchTakenStalls;
+  }
+
+  /** Returns the number of cycles spent completing the instructions in the pipeline after the last fetch.
+   * @return an integer
+   */
+  public int getFlushCycles() {
+    return flushCycles;
   }
 
   /** Gets the floating point unit enabled exceptions
@@ -618,6 +634,7 @@ public class CPU {
       // the instruction that was fetched sequentially in the prior cycle.
       // Then advance the jump instruction from ID to EX and put a bubble in
       // ID, which represents the flushed slot in the cycle view.
+      branchTakenStalls++;
       pipe.flushAndSet(Pipeline.Stage.IF, mem.getInstruction(pc));
       pipe.advance(Pipeline.Stage.ID, Pipeline.Stage.EX);
       pipe.setStage(Pipeline.Stage.ID, bubble);
@@ -780,6 +797,9 @@ public class CPU {
     } catch (StoppingException e) {
       logger.info("Stopping CPU due to SYSCALL (" + pipe.ID().hashCode() + ")");
       setStatus(CPU.CPUStatus.STOPPING);
+      // The instruction after the terminating one was already fetched in the
+      // previous cycle, and is discarded: that cycle is part of the flush.
+      flushCycles++;
     }
     if (rawException) {
       return true;
@@ -826,6 +846,7 @@ public class CPU {
       logger.info("Putting " + next_if + "in IF.");
       pipe.setStage(Pipeline.Stage.IF, next_if);
     } else {
+      flushCycles++;
       pipe.setStage(Pipeline.Stage.ID, bubble);
     }
 
@@ -851,6 +872,8 @@ public class CPU {
     funcUnitStalls = 0;
     exStalls = 0;
     memoryStalls = 0;
+    branchTakenStalls = 0;
+    flushCycles = 0;
     registersForwardedThisCycle.clear();
 
     // Reset registers.
