@@ -9,6 +9,8 @@
   Statistics frame does not show any information about caches.
 - The Statistics frame shows the branch taken stalls, the pipeline flush cycles
   and the CPI without the flush, so that all the cycles are accounted for.
+- The scroll bars of the Cycles frame are linked, so that the frame follows the
+  diagram when scrolling in any direction.
 - `#` can now be used to start a comment, like in MARS and SPIM. `#include` and
   immediates with a `#` prefix keep working.
 - Optional branch delay slot mode, as described in Hennessy & Patterson. When
@@ -44,6 +46,7 @@
 - `#include` directives inside comments are now ignored.
 - The settings in the Cache tab are now used by the simulator, and they are
   checked. They used to be ignored. The default block size is now 16 bytes.
+- The instructions in the Cycles frame are no longer cut when scrolling.
 - The CPI is now rounded to three decimals, instead of being truncated.
 - The L1 data cache now uses the actual data addresses. They used to be shifted
   by the length of the code, so the misses could change with it.

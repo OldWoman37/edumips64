@@ -57,6 +57,11 @@ public class GUICycles extends GUIComponent {
 
   private GUITheme theme;
 
+  // Last known position of the diagram, used to detect which scroll bar moved.
+  private int lastX, lastY;
+  // True while the scroll bars are being moved by this class, and not by the user.
+  private boolean scrolling = false;
+
   GUICycles(CPU cpu, Memory memory, ConfigStore config, CycleBuilder builder, GUITheme guiTheme) {
     super(cpu, memory, config);
     this.builder = builder;
@@ -77,6 +82,10 @@ public class GUICycles extends GUIComponent {
     cyclePanelSp.setVerticalScrollBar(instructionPanelSp.getVerticalScrollBar());
     cyclePanelSp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_ALWAYS);
     cyclePanelSp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
+
+    // Moving one scroll bar also moves the other one, to follow the diagram.
+    cyclePanelSp.getVerticalScrollBar().addAdjustmentListener(e -> followDiagram());
+    cyclePanelSp.getHorizontalScrollBar().addAdjustmentListener(e -> followDiagram());
 
     // SplitPane containing both panels.
     splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, instructionPanelSp, cyclePanelSp);
@@ -103,7 +112,66 @@ public class GUICycles extends GUIComponent {
   public void update() {
   }
 
+  /** Moves the scroll bar that was not moved by the user, to keep showing the instructions in the pipeline. */
+  private synchronized void followDiagram() {
+    JScrollBar horizontal = cyclePanelSp.getHorizontalScrollBar();
+    JScrollBar vertical = cyclePanelSp.getVerticalScrollBar();
+    int x = horizontal.getValue();
+    int y = vertical.getValue();
+    if (scrolling || (x == lastX && y == lastY)) {
+      return;
+    }
+
+    scrolling = true;
+    try {
+      DiagonalScroll scroll = getDiagonalScroll(horizontal, vertical);
+      if (y != lastY) {
+        horizontal.setValue(scroll.getX(y, x));
+      } else {
+        vertical.setValue(scroll.getY(x, y));
+      }
+    } finally {
+      savePosition();
+      scrolling = false;
+    }
+  }
+
+  private void savePosition() {
+    lastX = cyclePanelSp.getHorizontalScrollBar().getValue();
+    lastY = cyclePanelSp.getVerticalScrollBar().getValue();
+  }
+
+  private DiagonalScroll getDiagonalScroll(JScrollBar horizontal, JScrollBar vertical) {
+    java.util.List<CycleElement> elements = builder.getElementsList();
+    synchronized (elements) {
+      int[] start = new int[elements.size()];
+      int[] end = new int[elements.size()];
+      int row = 0;
+      for (CycleElement el : elements) {
+        start[row] = scale(10 + (el.getTime() - 1) * DX);
+        end[row] = scale(10 + (el.getTime() - 1 + el.getStates().size()) * DX);
+        row++;
+      }
+      return new DiagonalScroll(start, end, scale(DY), horizontal.getMaximum(), vertical.getMaximum(),
+          horizontal.getVisibleAmount(), vertical.getVisibleAmount());
+    }
+  }
+
   public synchronized void draw() {
+    scrolling = true;
+    try {
+      drawLastCycle();
+    } finally {
+      savePosition();
+      scrolling = false;
+    }
+  }
+
+  private void drawLastCycle() {
+    // Scroll by one instruction, or by one cycle.
+    cyclePanelSp.getVerticalScrollBar().setUnitIncrement(scale(DY));
+    cyclePanelSp.getHorizontalScrollBar().setUnitIncrement(scale(DX));
+
     int instrCount = builder.getInstructionsCount();
     int time = builder.getTime();
 
@@ -259,8 +327,9 @@ public class GUICycles extends GUIComponent {
           int x = scale(5);
           int y = scale(20 + row * DY);
 
-          // Do not draw the row if it's outside the clipping rectangle.
-          if (y < clip.y || y > clip.y + clip.height) {
+          // Do not draw the row if it's outside the clipping rectangle. The text is
+          // mostly above y, and must be drawn even if only a part of it is inside.
+          if (y + scale(DY) < clip.y || y - scale(DY) > clip.y + clip.height) {
             row++;
             continue;
           }

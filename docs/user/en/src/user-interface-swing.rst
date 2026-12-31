@@ -140,6 +140,9 @@ The Cycles frame shows the evolution of the execution flow during time,
 showing for each time slot which instructions are in the pipeline, and in
 which stage of the pipeline they are located.
 
+The two scroll bars are linked: moving one of them, or using the mouse wheel,
+also moves the other one, so that the frame follows the diagram.
+
 Registers
 ~~~~~~~~~
 The Registers frame shows the content of each register. By left-clicking on
