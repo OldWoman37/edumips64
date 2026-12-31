@@ -30,6 +30,7 @@ import org.edumips64.utils.CycleBuilder;
 import org.edumips64.utils.CycleElement;
 import org.edumips64.utils.ConfigKey;
 import org.edumips64.utils.ConfigStore;
+import org.edumips64.utils.CurrentLocale;
 
 import java.awt.*;
 import java.awt.event.MouseWheelEvent;
@@ -52,6 +53,10 @@ public class GUICycles extends GUIComponent {
   private InstructionPanel instructionPanel;
   private JScrollPane instructionPanelSp;
   private Dimension cyclePanelDim;
+
+  // Header rows, always visible: the label is above the list of instructions, and
+  // the cycle numbers are above the diagram.
+  private HeaderPanel labelHeader, cycleHeader;
 
   private JSplitPane splitPane;
   private CycleBuilder builder;
@@ -83,6 +88,11 @@ public class GUICycles extends GUIComponent {
     cyclePanel.setPreferredSize(cyclePanelDim);
     cyclePanelSp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_ALWAYS);
     cyclePanelSp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
+
+    labelHeader = new HeaderPanel(false);
+    instructionPanelSp.setColumnHeaderView(labelHeader);
+    cycleHeader = new HeaderPanel(true);
+    cyclePanelSp.setColumnHeaderView(cycleHeader);
 
     // Moving one scroll bar also moves the other one, to follow the diagram.
     cyclePanelSp.getVerticalScrollBar().addAdjustmentListener(e -> followDiagram());
@@ -213,6 +223,12 @@ public class GUICycles extends GUIComponent {
     cyclePanelDim.setSize(cyclePanelWidth, cyclePanelHeight);
     cyclePanelSp.getViewport().setViewSize(cyclePanelDim);
 
+    // Set the size of the headers.
+    labelHeader.setPreferredSize(new Dimension(10, scale(DY + 3)));
+    labelHeader.revalidate();
+    cycleHeader.setPreferredSize(new Dimension(cyclePanelWidth, scale(DY + 3)));
+    cycleHeader.revalidate();
+
     // Set InstrPanel size. Its visible part is taller than the one of the diagram,
     // which has a horizontal scroll bar.
     int instrHeight = cyclePanelHeight + cyclePanelSp.getHorizontalScrollBar().getPreferredSize().height;
@@ -277,7 +293,11 @@ public class GUICycles extends GUIComponent {
           String pre = "IF";
           int elementTime = el.getTime();
 
-          for (String st : el.getStates()) {
+          java.util.List<String> states;
+          synchronized (el.getStates()) {
+            states = new java.util.ArrayList<>(el.getStates());
+          }
+          for (String st : states) {
             Color color = getColorByState(st, pre);
             if (color != null) {
               g.setColor(color);
@@ -338,6 +358,46 @@ public class GUICycles extends GUIComponent {
       }
         return null;
 
+    }
+  }
+
+  /** Header row, with either the "Cycle" label or the numbers of the cycles. */
+  class HeaderPanel extends JPanel {
+    private static final long serialVersionUID = 4127760917364129853L;
+    private final boolean showNumbers;
+
+    HeaderPanel(boolean showNumbers) {
+      this.showNumbers = showNumbers;
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+      setBackground(theme.getBackgroundColor());
+      super.paintComponent(g);
+      Graphics2D g2d = (Graphics2D) g;
+      g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_GASP);
+      g2d.setColor(theme.getTextColor());
+      g2d.setFont(font);
+      int y = scale(12);
+      g2d.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1);
+
+      if (!showNumbers) {
+        g2d.drawString(CurrentLocale.getString("CYCLE"), scale(5), y);
+        return;
+      }
+
+      // Only draw the visible numbers, each one centered on its column.
+      Rectangle clip = g2d.getClipBounds();
+      int width = scale(DX);
+      int first = Math.max(1, clip.x / width - 1);
+      for (int cycle = first; cycle <= builder.getTime(); cycle++) {
+        int x = scale(10 + (cycle - 1) * DX);
+        if (x > clip.x + clip.width) {
+          break;
+        }
+        String number = String.valueOf(cycle);
+        g2d.drawString(number, x + (width - g2d.getFontMetrics().stringWidth(number)) / 2, y);
+      }
     }
   }
 

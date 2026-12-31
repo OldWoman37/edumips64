@@ -85,6 +85,9 @@ public class GUICyclesTest extends BaseWithInstructionBuilderTest {
     });
     settle();
     assertEquals("The instructions are not aligned", y(), list.getViewport().getViewPosition().y);
+    // The header follows the diagram horizontally, and is always visible.
+    assertEquals(new Point(x(), 0), diagram.getColumnHeader().getViewPosition());
+    assertEquals(diagram.getViewport().getY(), list.getViewport().getY());
     assertEquals(x(), diagram.getHorizontalScrollBar().getValue());
     assertEquals(y(), diagram.getVerticalScrollBar().getValue());
   }

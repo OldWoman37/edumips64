@@ -80,7 +80,10 @@ public class CycleElement {
       logger.severe("Instruction " + instruction + ", startTime: " + startTime + ". State " + newState + " is not allowed after state " + lastState);
     }
 
-    states.add(newState);
+    // The GUI can draw the states while the program is running.
+    synchronized (states) {
+      states.add(newState);
+    }
   }
 
   // Should only be called when the Cycle refers to a completed instruction. Used only in unit tests.
