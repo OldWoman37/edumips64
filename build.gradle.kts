@@ -100,13 +100,6 @@ application {
 val codename = project.property("codename") as String
 val version = project.property("version") as String
 
-// Use Java toolchain for consistent JDK version across all compilations.
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
-    }
-}
-
 // Exclude the GWT super-source directory from the main Java compilation. It provides
 // alternative implementations of classes that aren't compatible with GWT's JRE emulation
 // (see webclient.gwt.xml <super-source> directive) and would otherwise clash with the
@@ -119,8 +112,11 @@ sourceSets {
     }
 }
 
+// Build with the JDK that runs Gradle (17 or above), but always target Java 17,
+// so that the JARs run on Java 17 regardless of the JDK used to build them.
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
+    options.release = 17
 }
 
 // Bundle the English user-manual reStructuredText sources as JAR resources
