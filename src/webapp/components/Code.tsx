@@ -147,11 +147,13 @@ const Code = ({
           [/^[ \t]*[a-zA-Z_][\w]*:/, 'type.identifier'] as [RegExp, string], // label
           [instructionRegex, 'keyword'] as [RegExp, string],
           [/\.[a-zA-Z_][\w]*/, 'strong'] as [RegExp, string], // directives
-          [/[#,]/, 'delimiter'] as [RegExp, string],
+          [/,\s*#(?=\S)/, 'delimiter'] as [RegExp, string], // immediate prefix
+          [/#include\b/, 'strong'] as [RegExp, string],
+          [/,/, 'delimiter'] as [RegExp, string],
           [/\br(?:\d{1,2})\b/, 'string'] as [RegExp, string],
           [/\d+/, 'number'] as [RegExp, string],
           [/".*?"/, 'regexp'] as [RegExp, string],
-          [/;.*/, 'comment'] as [RegExp, string],
+          [/[;#].*/, 'comment'] as [RegExp, string],
           [/[a-zA-Z_][\w]*/, 'identifier'] as [RegExp, string],
         ],
       },

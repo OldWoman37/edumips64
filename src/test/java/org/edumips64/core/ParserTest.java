@@ -678,4 +678,36 @@ public class ParserTest extends BaseParsingTest {
     }
   }
 
+
+  /** Tests for '#' as a comment character. */
+  @Test
+  public void hashCommentsTest() throws Exception {
+    parser.doParsing(
+        "# full line, with \"quotes\"; and more\n"
+        + ".data # section\n"
+        + "v: .word 7 # value\n"
+        + "s: .asciiz \"a#b\" # string\n"
+        + ".code\n"
+        + "\t# indented\n"
+        + "start: # label\n"
+        + "lw r1, v(r0) # load, then add\n"
+        + "add r2, r1, r1 #5 apples\n"
+        + "daddi r3, r0, #88 # immediate\n"
+        + "daddi r4, r0, #-8#tight\n"
+        + "nop #3 cycles\n"
+        + "syscall #0 # not a comment\n"
+        + "syscall 0 # exit\n");
+    assertEquals(7, memory.getCellByIndex(0).getValue());
+    assertEquals(" value", memory.getCellByIndex(0).getComment());
+    assertEquals('#', memory.getCellByIndex(1).readByte(1));
+    assertEquals("5 apples", memory.getInstruction(4).getComment());
+    assertEquals(Integer.valueOf(88), ((Instruction) memory.getInstruction(8)).getParams().get(2));
+    assertEquals(Integer.valueOf(-8), ((Instruction) memory.getInstruction(12)).getParams().get(2));
+  }
+
+  @Test
+  public void hashAfterSemicolonTest() throws Exception {
+    parseCode("add r1, r2, r3 ; one # two");
+    assertEquals(" one # two", memory.getInstruction(0).getComment());
+  }
 }

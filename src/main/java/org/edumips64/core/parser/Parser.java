@@ -175,7 +175,7 @@ public class Parser {
           end = data.length();
         }
 
-        String filename = data.substring(i + 9, end).split(";") [0].trim();
+        String filename = data.substring(i + 9, end).split(";|\\s#") [0].trim();
 
         if (!fileUtils.isAbsolute(filename)) {
           filename = basePath + filename;
@@ -225,7 +225,7 @@ public class Parser {
         }
 
         logger.info("Open by #include: " + filetmp.substring(i + 9, end).trim());
-        String includedFilename = filetmp.substring(i + 9, end).split(";") [0].trim();
+        String includedFilename = filetmp.substring(i + 9, end).split(";|\\s#") [0].trim();
 
         if (!fileUtils.isAbsolute(includedFilename)) {
           includedFilename = basePath + includedFilename;
@@ -263,7 +263,8 @@ public class Parser {
     // STAGE 1: PARSE THE SOURCE CODE, LINE BY LINE
     // --------------------------------------------
     code = code.replaceAll("\r\n", "\n");
-    for (String line : code.split("\n")) {
+    for (String rawLine : code.split("\n")) {
+      String line = normalizeComment(rawLine);
       row++;
       logger.info("-- Processing line " + row + ": ##" + line + "##");
 
@@ -988,6 +989,57 @@ public class Parser {
     if (errors.size() > 0) {
       throw errors;
     }
+  }
+
+  /** Allows '#' to start a comment, like in MARS and SPIM, by replacing it with
+   *  the native comment character ';'. The length of the line is unchanged, so
+   *  the columns reported in error messages stay correct.
+   *
+   *  A '#' does not start a comment when it is inside a string literal, or when
+   *  it is the prefix of an immediate value: that is, when it follows a comma
+   *  and precedes a non-blank character (e.g. {@code daddi r1, r0, #88}), or
+   *  when it precedes the code of a SYSCALL (e.g. {@code syscall #0}).
+   *
+   *  @param line a line of source code
+   *  @return the line, with ';' as the only comment character
+   */
+  private static String normalizeComment(String line) {
+    boolean inString = false;
+    char previous = ' '; // Last non-blank character outside of string literals.
+
+    for (int i = 0; i < line.length(); i++) {
+      char c = line.charAt(i);
+
+      if (inString) {
+        if (c == '\\') {
+          i++; // Skip the escaped character.
+        } else if (c == '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (c == ';') {
+        return line;
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '#') {
+        char next = i + 1 < line.length() ? line.charAt(i + 1) : ' ';
+        boolean isImmediate = previous == ',' && next != ' ' && next != '\t';
+        boolean isSyscallCode = next >= '0' && next <= '9'
+            && line.substring(0, i).trim().toUpperCase().endsWith("SYSCALL");
+
+        if (!isImmediate && !isSyscallCode) {
+          return line.substring(0, i) + ";" + line.substring(i + 1);
+        }
+      }
+
+      if (c != ' ' && c != '\t') {
+        previous = c;
+      }
+    }
+
+    return line;
   }
 
   /** Clean multiple tab or spaces in a badly formatted String. 

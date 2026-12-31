@@ -26,6 +26,11 @@ Comments can be specified using the ";" character, everything that follows
 that character will be ignored. So a comment can be used "inline" (after the
 directive) or on a row by itself.
 
+For compatibility with MARS and SPIM, the "#" character can also be used to
+start a comment. The exceptions are the ``#include`` directive, string
+literals, and immediate values written with a "#" prefix right after a comma,
+such as ``daddi r1, r0, #88``.
+
 Labels can be used in the code to reference a memory cell or an
 instruction.  They are case insensitive. Only a label for each source code line
 can be used.  The label can be specified one or more rows above the effective

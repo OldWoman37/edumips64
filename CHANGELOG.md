@@ -4,6 +4,8 @@
 
 ### Added
 
+- `#` can now be used to start a comment, like in MARS and SPIM. `#include` and
+  immediates with a `#` prefix keep working.
 - Optional branch delay slot mode, as described in Hennessy & Patterson. When
   enabled, the instruction immediately following a branch or jump is always
   executed; otherwise it is squashed (the existing behavior). Exposed in both
