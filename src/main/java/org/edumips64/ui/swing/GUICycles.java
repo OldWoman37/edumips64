@@ -32,6 +32,7 @@ import org.edumips64.utils.ConfigKey;
 import org.edumips64.utils.ConfigStore;
 
 import java.awt.*;
+import java.awt.event.MouseWheelEvent;
 import javax.swing.*;
 
 /**
@@ -73,19 +74,28 @@ public class GUICycles extends GUIComponent {
     instructionPanelDim = new Dimension(10, DX);
     instructionPanel.setPreferredSize(instructionPanelDim);
     instructionPanelSp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    instructionPanelSp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
 
     // Initialize the right panel (list of instructions).
     cyclePanel = new CyclePanel();
     cyclePanelSp = new JScrollPane(cyclePanel);
     cyclePanelDim = new Dimension(20, DX);
     cyclePanel.setPreferredSize(cyclePanelDim);
-    cyclePanelSp.setVerticalScrollBar(instructionPanelSp.getVerticalScrollBar());
     cyclePanelSp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_ALWAYS);
     cyclePanelSp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
 
     // Moving one scroll bar also moves the other one, to follow the diagram.
     cyclePanelSp.getVerticalScrollBar().addAdjustmentListener(e -> followDiagram());
     cyclePanelSp.getHorizontalScrollBar().addAdjustmentListener(e -> followDiagram());
+
+    // The list of instructions has no scroll bars: it always follows the diagram.
+    cyclePanelSp.getViewport().addChangeListener(e -> alignInstructions());
+
+    // The mouse wheel works in the same way on both panels.
+    for (JScrollPane panel : new JScrollPane[] {instructionPanelSp, cyclePanelSp}) {
+      panel.setWheelScrollingEnabled(false);
+      panel.addMouseWheelListener(this::scrollWithWheel);
+    }
 
     // SplitPane containing both panels.
     splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, instructionPanelSp, cyclePanelSp);
@@ -126,14 +136,36 @@ public class GUICycles extends GUIComponent {
     try {
       DiagonalScroll scroll = getDiagonalScroll(horizontal, vertical);
       if (y != lastY) {
-        horizontal.setValue(scroll.getX(y, x));
+        x = scroll.getX(y, x);
       } else {
-        vertical.setValue(scroll.getY(x, y));
+        y = scroll.getY(x, y);
       }
+      // Set both the coordinates at once: moving the scroll bars one at a time
+      // would restore the previous position of the other one.
+      cyclePanelSp.getViewport().setViewPosition(new Point(x, y));
     } finally {
       savePosition();
       scrolling = false;
     }
+  }
+
+  private void alignInstructions() {
+    int y = cyclePanelSp.getViewport().getViewPosition().y;
+    if (instructionPanelSp.getViewport().getViewPosition().y != y) {
+      instructionPanelSp.getViewport().setViewPosition(new Point(0, y));
+    }
+  }
+
+  private void scrollWithWheel(MouseWheelEvent e) {
+    JScrollBar horizontal = cyclePanelSp.getHorizontalScrollBar();
+    JScrollBar vertical = cyclePanelSp.getVerticalScrollBar();
+    // If (almost) all the instructions are visible, moving vertically would not
+    // be possible or would be too fast, so move horizontally.
+    boolean isShort = vertical.getMaximum() - vertical.getVisibleAmount() < vertical.getVisibleAmount();
+    JScrollBar bar = isShort || e.isShiftDown() ? horizontal : vertical;
+    double amount = e.getScrollType() == MouseWheelEvent.WHEEL_BLOCK_SCROLL
+        ? bar.getBlockIncrement(1) : e.getScrollAmount() * bar.getUnitIncrement(1);
+    bar.setValue(bar.getValue() + (int) Math.round(e.getPreciseWheelRotation() * amount));
   }
 
   private void savePosition() {
@@ -181,16 +213,18 @@ public class GUICycles extends GUIComponent {
     cyclePanelDim.setSize(cyclePanelWidth, cyclePanelHeight);
     cyclePanelSp.getViewport().setViewSize(cyclePanelDim);
 
-    // Set InstrPanel size.
-    int instrHeight = Math.max(cyclePanelHeight, instructionPanel.getHeight());
+    // Set InstrPanel size. Its visible part is taller than the one of the diagram,
+    // which has a horizontal scroll bar.
+    int instrHeight = cyclePanelHeight + cyclePanelSp.getHorizontalScrollBar().getPreferredSize().height;
     instructionPanelDim.setSize(splitPane.getDividerLocation(), instrHeight);
     instructionPanelSp.getViewport().setViewSize(instructionPanelDim);
 
     // Set viewpoints.
-    int yPoint = scale(instrCount * (DY + 20));
-    int cyclePanelX = scale(time * DX);
-    instructionPanelSp.getViewport().setViewPosition(new Point(0, yPoint));
+    Dimension visible = cyclePanelSp.getViewport().getExtentSize();
+    int cyclePanelX = Math.max(0, cyclePanelWidth - visible.width);
+    int yPoint = Math.max(0, cyclePanelHeight - visible.height);
     cyclePanelSp.getViewport().setViewPosition(new Point(cyclePanelX, yPoint));
+    alignInstructions();
 
     // App-triggered painting.
     cont.repaint();
